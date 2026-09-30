@@ -1,0 +1,10 @@
+build/
+results/
+logs/
+golden/
+*.elf
+*.bin
+*.o
+*.img
+!hss/*.patch
+!qemu-patch/*.patch

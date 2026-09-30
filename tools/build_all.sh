@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Rebuild everything a Zephyr-SMP-on-PolarFire campaign needs: the Zephyr
+# kernel itself (forced to 4 cores; NO SRAM relocation - it boots at its
+# own board-file address, 0x80000000), the FIM-patched HSS (which now
+# runs from L2LIM, 0x08000000, not DDR - see ../hss/PATCH_NOTES.md for
+# why that removed the collision this template used to work around), the
+# HSS boot image (hss-payload-generator, applied to the Zephyr ELF
+# instead of a bare-metal payload), and the final GPT disk image QEMU's
+# sd-card model boots from. Output lands in ./build/.
+#
+# This does NOT run inside the standard hfim-sim-qemu Docker image - it
+# needs a full Zephyr SDK/west workspace and the same xPack
+# riscv-none-elf-gcc the HSS build needs (see ../hss/build-hss.sh). See
+# the repo root README for what a from-scratch environment needs.
+#
+# Usage:
+#   ZEPHYR_BASE=<path to zephyr repo, west-initialized> \
+#   ZEPHYR_PYTHON=<python3 with west+pyelftools+pyyaml installed> \
+#     XPACK_CC_DIR=<dir with riscv-none-elf-gcc> \
+#     ./build_all.sh [SAMPLE_DIR] [WORKDIR]
+#
+# SAMPLE_DIR defaults to $ZEPHYR_BASE/samples/philosophers - the SMP demo
+# this template's captures/docs use. Pass any other Zephyr
+# sample/application directory to build something else against the same
+# config fragment in ../zephyr/.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+
+ZEPHYR_BASE="${ZEPHYR_BASE:?set ZEPHYR_BASE to a west-initialized zephyr checkout}"
+ZEPHYR_PYTHON="${ZEPHYR_PYTHON:?set ZEPHYR_PYTHON to a python3 with west+pyelftools+pyyaml}"
+XPACK_CC_DIR="${XPACK_CC_DIR:?set XPACK_CC_DIR to a dir containing riscv-none-elf-gcc}"
+[ -x "$XPACK_CC_DIR/riscv-none-elf-gcc" ] || { echo "FAIL: $XPACK_CC_DIR/riscv-none-elf-gcc not found or not executable"; exit 1; }
+
+SAMPLE_DIR="${1:-$ZEPHYR_BASE/samples/philosophers}"
+WORKDIR="${2:-$ROOT/build}"
+mkdir -p "$WORKDIR"
+
+echo "=== 1/5: Zephyr SMP build ($SAMPLE_DIR) ==="
+ZEPHYR_BUILD="$WORKDIR/zephyr_build"
+cmake -B "$ZEPHYR_BUILD" -S "$SAMPLE_DIR" -GNinja \
+    -DBOARD=mpfs_icicle/polarfire/smp \
+    -DPython3_EXECUTABLE="$ZEPHYR_PYTHON" \
+    -DEXTRA_CONF_FILE="$ROOT/zephyr/smp_4cpu.conf"
+ninja -C "$ZEPHYR_BUILD"
+
+ENTRY="$(LC_ALL=C readelf -h "$ZEPHYR_BUILD/zephyr/zephyr.elf" | awk '/Entry point/{print $NF}')"
+[ "$ENTRY" = "0x80000000" ] || { echo "FAIL: unexpected Zephyr entry point $ENTRY (expected 0x80000000, the SMP board's own unmodified default)"; exit 1; }
+cp "$ZEPHYR_BUILD/zephyr/zephyr.elf" "$WORKDIR/zephyr.elf"
+echo "built: $WORKDIR/zephyr.elf (entry $ENTRY)"
+
+echo "=== 2/5: HSS (upstream clone + FIM patches, no payload embedded yet) ==="
+CROSS="$XPACK_CC_DIR" bash "$ROOT/hss/build-hss.sh" "$WORKDIR/hss-src" \
+    > "$WORKDIR/hss_stage1.log" 2>&1 || true
+# Same expected first-pass failure as the baremetal template: the build
+# system wants boards/*/payload.o to already exist. Step 4 supplies it.
+grep -q "payload.o" "$WORKDIR/hss_stage1.log" \
+    || { echo "FAIL: unexpected HSS stage-1 failure, see $WORKDIR/hss_stage1.log"; exit 1; }
+
+echo "=== 3/5: hss-payload-generator (host tool, needs libyaml + libelf) ==="
+GEN_DIR="$WORKDIR/hss-src/hss/tools/hss-payload-generator"
+if [ ! -x "$GEN_DIR/hss-payload-generator" ]; then
+    if [ ! -d "$WORKDIR/yaml-0.2.5" ]; then
+        curl -fsSL https://github.com/yaml/libyaml/releases/download/0.2.5/yaml-0.2.5.tar.gz \
+            -o "$WORKDIR/yaml.tar.gz"
+        tar -xzf "$WORKDIR/yaml.tar.gz" -C "$WORKDIR"
+        (cd "$WORKDIR/yaml-0.2.5" && ./configure --prefix="$WORKDIR/yaml-install" -q && make -s -j"$(nproc)" && make -s install)
+    fi
+    if [ ! -d "$WORKDIR/elfutils-0.191" ]; then
+        curl -fsSL https://sourceware.org/elfutils/ftp/0.191/elfutils-0.191.tar.bz2 \
+            -o "$WORKDIR/elfutils.tar.bz2"
+        tar -xjf "$WORKDIR/elfutils.tar.bz2" -C "$WORKDIR"
+        (cd "$WORKDIR/elfutils-0.191" && ./configure --prefix="$WORKDIR/elfutils-install" --disable-debuginfod --disable-libdebuginfod -q)
+        make -C "$WORKDIR/elfutils-0.191/lib" -j"$(nproc)"
+        make -C "$WORKDIR/elfutils-0.191/libelf" -j"$(nproc)"
+    fi
+    make -C "$GEN_DIR" clean
+    make -C "$GEN_DIR" \
+        HOST_INCLUDES="-I$WORKDIR/yaml-install/include -I$WORKDIR/elfutils-0.191/libelf" \
+        HOST_LDFLAGS="-L$WORKDIR/yaml-install/lib -Wl,-rpath,$WORKDIR/yaml-install/lib -L$WORKDIR/elfutils-0.191/libelf -Wl,-rpath,$WORKDIR/elfutils-0.191/libelf"
+fi
+[ -x "$GEN_DIR/hss-payload-generator" ] || { echo "FAIL: hss-payload-generator did not build"; exit 1; }
+echo "built: $GEN_DIR/hss-payload-generator"
+
+echo "=== 4/5: embed a dummy payload, relink the HSS, build the real boot image ==="
+# The HSS build system needs SOME payload.o to link against
+# (hss-l2scratch.elf itself never runs this payload for the SD/GPT boot
+# path - HSS finds Zephyr's real boot image on the SD card first, see
+# ../hss/PATCH_NOTES.md). A single NOP-return byte is enough. Its
+# exec-addr is arbitrary and never executed, so it does not need to
+# avoid 0x80000000 even though that's also where the real Zephyr boot
+# image ends up later - this dummy is dead weight, not a collision risk.
+printf '\x00' > "$WORKDIR/dummy_payload.bin"
+DUMMY_START=0x80000000
+cat > "$WORKDIR/dummy_payload.yaml" <<EOF
+set-name: "FIM-Zephyr-Dummy"
+hart-entry-points: {u54_1: "$DUMMY_START"}
+payloads:
+  $WORKDIR/dummy_payload.bin: {exec-addr: "$DUMMY_START", owner-hart: u54_1, priv-mode: prv_m}
+EOF
+"$GEN_DIR/hss-payload-generator" -c "$WORKDIR/dummy_payload.yaml" "$WORKDIR/dummy_payload.bin.out"
+
+HSS_TREE="$WORKDIR/hss-src/hss"
+mkdir -p "$HSS_TREE/build/boards/mpfs-icicle-kit"
+cp "$WORKDIR/dummy_payload.bin.out" "$HSS_TREE/build/boards/mpfs-icicle-kit/payload.bin"
+( cd "$HSS_TREE/build/boards/mpfs-icicle-kit" && \
+  "$XPACK_CC_DIR/riscv-none-elf-ld" -m elf64lriscv -r -b binary payload.bin -o payload.o )
+cp "$WORKDIR/dummy_payload.bin.out" "$HSS_TREE/boards/mpfs-icicle-kit-es/payload.bin"
+( cd "$HSS_TREE/boards/mpfs-icicle-kit-es" && \
+  "$XPACK_CC_DIR/riscv-none-elf-ld" -m elf64lriscv -r -b binary payload.bin -o payload.o )
+"$XPACK_CC_DIR/riscv-none-elf-objcopy" \
+    --redefine-sym _binary_payload_bin_start=_binary_payload_bin_start_es \
+    --redefine-sym _binary_payload_bin_end=_binary_payload_bin_end_es \
+    --redefine-sym _binary_payload_bin_size=_binary_payload_bin_size_es \
+    "$HSS_TREE/boards/mpfs-icicle-kit-es/payload.o"
+
+SHIM_DIR="$WORKDIR/gcc-shim"
+mkdir -p "$SHIM_DIR"
+cat > "$SHIM_DIR/riscv-none-elf-gcc" <<EOF
+#!/bin/bash
+ARGS=()
+for a in "\$@"; do
+  case "\$a" in
+    *--no-warn-rwx-segments*) continue ;;
+    *) ARGS+=("\$a") ;;
+  esac
+done
+exec "$XPACK_CC_DIR/riscv-none-elf-gcc" -Wno-error=array-bounds -Wno-error=stringop-overflow "\${ARGS[@]}"
+EOF
+chmod +x "$SHIM_DIR/riscv-none-elf-gcc"
+
+( cd "$HSS_TREE" && \
+  PATH="$SHIM_DIR:$XPACK_CC_DIR:$PATH" CROSS="$SHIM_DIR" \
+  make BOARD=mpfs-icicle-kit -j"$(nproc)" ) || true
+[ -f "$HSS_TREE/build/hss-l2scratch.elf" ] || { echo "FAIL: hss-l2scratch.elf not built"; exit 1; }
+HSS_ENTRY="$(LC_ALL=C readelf -h "$HSS_TREE/build/hss-l2scratch.elf" | awk '/Entry point/{print $NF}')"
+# FIM starts every hart at this entry (it reads e_entry from the ELF), so
+# it must be L2LIM, where ../hss/fim-qemu-boot-minimal.patch links it.
+[ "$((HSS_ENTRY))" -eq "$((0x08000000))" ] || { echo "FAIL: unexpected HSS entry point $HSS_ENTRY (expected 0x08000000, L2LIM - was the patch applied?)"; exit 1; }
+cp "$HSS_TREE/build/hss-l2scratch.elf" "$WORKDIR/hss-l2scratch.elf"
+echo "built: $WORKDIR/hss-l2scratch.elf (entry $HSS_ENTRY)"
+
+# Now the REAL boot image: Zephyr's own ELF, at its own board-file
+# address (0x80000000, no relocation needed - see ../zephyr/README.md),
+# entry point taken from the ELF itself (hss-payload-generator ignores
+# any exec-addr you give it once the payload is a real linked ELF - see
+# ../ZEPHYR_SD_BOOT_INVESTIGATION.md's "NOTICE: ... ignoring
+# >>exec-addr=<<" finding). One owner-hart + 3 secondary-hart entries
+# apply skip-opensbi and the same entry point to all 4 U54s.
+cat > "$WORKDIR/zephyr_boot.yaml" <<EOF
+set-name: "FIM-Zephyr-SMP"
+hart-entry-points: {u54_1: "0x80000000", u54_2: "0x80000000", u54_3: "0x80000000", u54_4: "0x80000000"}
+payloads:
+  $WORKDIR/zephyr.elf: {exec-addr: "0x80000000", owner-hart: u54_1, secondary-hart: u54_2, secondary-hart: u54_3, secondary-hart: u54_4, priv-mode: prv_m, skip-opensbi: true}
+EOF
+"$GEN_DIR/hss-payload-generator" -c "$WORKDIR/zephyr_boot.yaml" "$WORKDIR/zephyr_boot.bin"
+echo "built: $WORKDIR/zephyr_boot.bin (Zephyr boot image for the GPT partition)"
+
+echo "=== 5/5: GPT disk image ==="
+"$ZEPHYR_PYTHON" "$ROOT/tools/make_gpt_image.py" "$WORKDIR/zephyr_boot.bin" "$WORKDIR/zephyr_sd.img"
+
+echo
+echo "--- done ---"
+echo "  $WORKDIR/zephyr.elf           (Zephyr ELF, symbol/section resolution only)"
+echo "  $WORKDIR/hss-l2scratch.elf    (HSS, feed as firmware_path)"
+echo "  $WORKDIR/zephyr_sd.img        (GPT disk image, feed as sd_image_path)"

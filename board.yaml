@@ -1,0 +1,88 @@
+# FIM Board Specification: Microchip PolarFire SoC (MPFS), Icicle Kit
+#
+# Sources: PolarFire SoC FPGA MSS Technical Reference Manual, DS60001702S
+# ("TRM"), and QEMU's hw/riscv/microchip_pfsoc.c (identical in mainline
+# and the XuanTie fork this template uses). Where QEMU models something
+# differently from silicon, both are given.
+
+board:
+  name: "PolarFire SoC Icicle Kit"
+  vendor: "Microchip"
+  soc: "MPFS250T"
+  architecture: "riscv64"
+  qemu_machine: "microchip-icicle-kit"
+  notes: >-
+    One E51 monitor core plus four U54 application cores. The E51 runs
+    the HSS firmware; Zephyr runs SMP on the U54s.
+
+# TRM 3.1.1-3.1.2: the E51 is hart 0, U54_1..4 are harts 1..4. QEMU uses
+# the same numbering (e-cluster hartid-base 0, u-cluster hartid-base 1).
+cpu:
+  cores: 5
+  harts:
+    - {hart: 0, core: "E51", role: "monitor, runs the HSS"}
+    - {hart: 1, core: "U54_1", role: "application"}
+    - {hart: 2, core: "U54_2", role: "application"}
+    - {hart: 3, core: "U54_3", role: "application"}
+    - {hart: 4, core: "U54_4", role: "application"}
+
+memory_map:
+  regions:
+    - name: "CLINT"
+      start: "0x02000000"
+      size: "64kB"
+      type: "device"
+      notes: "per-hart msip/mtimecmp, one shared mtime (TRM 5.6)"
+    - name: "L2LIM"
+      start: "0x08000000"
+      size: "32MB"
+      type: "sram"
+      notes: >-
+        QEMU backs 32MiB of RAM here; silicon has up to 1920KiB of L2
+        configured as LIM. The HSS runs from here under QEMU.
+    - name: "L2 scratchpad (zero device)"
+      start: "0x0A000000"
+      size: "32MB"
+      type: "sram"
+      notes: >-
+        Where the HSS lives on silicon. NOT modelled by QEMU, which is why
+        this template links the HSS into L2LIM instead.
+    - name: "PLIC"
+      start: "0x0C000000"
+      size: "64MB"
+      type: "device"
+      notes: "186 global interrupts, 7 priority levels (TRM 5.5)"
+    - name: "MMUART0"
+      start: "0x20000000"
+      size: "4kB"
+      type: "device"
+      notes: "HSS console"
+    - name: "MMUART1"
+      start: "0x20100000"
+      size: "4kB"
+      type: "device"
+      notes: "Zephyr console on the SMP board (zephyr,console = &uart1)"
+    - name: "eNVM"
+      start: "0x20220000"
+      size: "128kB"
+      type: "rom"
+      notes: "silicon reset vector; bypassed under QEMU, see hss/PATCH_NOTES.md"
+    - name: "DDR (low)"
+      start: "0x80000000"
+      size: "1GB"
+      type: "dram"
+      notes: "Zephyr links here (SMP board default)"
+
+caches:
+  notes: >-
+    TRM: dCache is kept coherent across cores by a directory in the L2;
+    iCache is NOT coherent and needs fence.i after code is written. QEMU
+    models no caches at all, so neither property is exercised here.
+
+injection_targets:
+  register:
+    enabled: true
+  memory:
+    enabled: true
+  cache:
+    enabled: false   # QEMU has no cache model; needs the gem5 backend

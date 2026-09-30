@@ -1,0 +1,120 @@
+# Zephyr SMP `philosophers` demo on PolarFire, booted off a real SD-card/
+# GPT image (not an embedded payload - see hfim-template-polarfire-u54 for
+# that simpler path). Injects memory faults into the sample's own
+# fork_objs[] (the k_mutex array guarding each philosopher's fork),
+# reproducing the corruption this template's boot investigation used to
+# get the demo's live table to freeze permanently while QEMU keeps
+# running - a genuine deadlock, not a crash.
+#
+# elf_path/firmware_path/sd_image_path below assume you ran
+# tools/build_all.sh from this directory, which produces build/ with
+# these exact filenames. Edit them if your paths differ.
+
+campaign_name: "zephyr_philosophers_forkobjs"
+description: "Memory injection into Zephyr philosophers' fork_objs[] mutex array, SD/GPT boot"
+
+# Zephyr ELF (symbol resolution only - fork_objs' address/size come from
+# here; NOT -kernel-loaded, the SD image is what actually boots it).
+benchmark: "zephyr_philosophers"
+elf_path: "build/zephyr.elf"
+
+# HSS firmware that reads the GPT partition on sd_image_path and launches
+# whatever boot image it finds there (Zephyr's, in this case) on the U54s.
+firmware_path: "build/hss-l2scratch.elf"
+
+# The actual disk image QEMU's sd-card model boots from (see
+# tools/make_gpt_image.py and qemu-patch/README.md for why it must be
+# 4GiB and why QEMU itself needed a one-line fix to DMA into it correctly).
+sd_image_path: "build/zephyr_sd.img"
+
+# Zephyr's own console lives on MMUART1 (uart1), a DIFFERENT physical UART
+# from the HSS's own console (MMUART0, which -nographic already wires to
+# stdio) - see zephyr/README.md. Routed to a file; tools/run_campaign.py
+# reads it back after each run to classify the outcome (this template has
+# no golden/UART-pattern comparison wired into the base runner - see that
+# script's own comments for why).
+guest_uart_serial: "results/guest_uart.log"
+
+# QEMU must be the XUANTIE-RV fork with qemu-patch/fim-qemu-sdhci-sdma64.patch
+# applied (see qemu-patch/README.md - without it, DMA above 4GiB silently
+# writes to the wrong address and the SD boot never completes).
+qemu_path: "~/xuantie/qemu/build/qemu-system-riscv64"
+gdb_path: "/usr/bin/gdb-multiarch"
+
+qemu_machine: "microchip-icicle-kit"
+soc: "microchip-icicle-kit"
+num_cores: 5                          # E51 + 4x U54 (whole SoC)
+# PolarFire is two GDB inferiors (e-cluster E51 + u-cluster U54s).
+# inject_at_symbol: philosopher only executes on a U54, so the arrival
+# continue has to be bound to the u-cluster or the stop is never seen.
+target_cluster: 1                     # u-cluster (E51=0, U54=1)
+target_core: 0                        # first U54 (QMP CPU#1)
+qemu_memory: "2G"                     # icicle-kit rejects <1.5G
+
+seed: 1234
+num_injections: 20
+num_workers: 1
+
+# Breakpoint-mode: the SD/GPT boot is long and non-deterministic in
+# real time (SDHCI DMA timing), so icount-based injection timing is not
+# reliable here either - same reasoning as the baremetal template, worse
+# in degree because this boot path is much longer. inject_at_symbol below
+# pins the breakpoint to a point inside the philosophers sample's own
+# scheduling loop, reached only after the boot has fully completed and
+# all 4 harts are running Zephyr.
+injection_mode: "breakpoint"
+
+target_types:
+  - "memory"
+
+# fork_objs: k_mutex fork_objs[NUM_PHIL] in samples/philosophers/src/main.c
+# - 6 mutexes, 32 bytes each (192 bytes total), resolved from the ELF
+# symbol table (no DWARF needed). memory_access_size=8 matches the manual
+# reproduction this config is based on (a 64-bit corrupting write per
+# access); the fault model flips bits within whichever 8-byte word the
+# PRNG lands the access on.
+target_variable: "fork_objs"
+memory_access_size: 8
+
+fault_model: "single_bit_flip"
+bit_width: 64
+
+# philosopher: samples/philosophers/src/main.c's per-thread entry
+# function. Each of the 6 philosopher threads enters it ONCE and then
+# stays in its while(1) loop, so its entry is hit 6 times per run, all
+# right after the application starts (after "[Running] x4" in the boot
+# log) - not repeatedly during the run. Without a golden run to spread
+# hits, every injection lands at that same first entry. Resolved from
+# elf_path by name.
+inject_at_symbol: "philosopher"
+
+# No state_capture_function/observable_outputs: this benchmark has no
+# fim_exit()/completion marker, and the interesting observable is Zephyr's
+# own live console (guest_uart_serial above), read back post-run by
+# tools/run_campaign.py instead of through the base runner's UART-pattern
+# path. See that script for the classification logic (does the console
+# keep advancing after the injection, or does it permanently stop).
+# tools/run_campaign.py only; FIM ignores this key.
+console_marker: "Philosopher"
+
+# The boot alone takes several real seconds (SDHCI DMA under QEMU is not
+# fast) plus however long after injection you want to observe for a
+# freeze to manifest; this repo's own capture observed the frozen table
+# stay frozen for 18+ real seconds with QEMU still at 100%+ CPU.
+timeout: 90
+output_dir: "results/zephyr_philosophers"
+
+# guest_uart_serial above is a FIXED path, overwritten by qemu_controller
+# on every injection (one QEMU process per injection, synchronous loop).
+# This hook archives that run's console into its own per-injection
+# output dir right after the run finishes, before the next injection can
+# overwrite the shared file - tools/run_campaign.py reads the ARCHIVED
+# copy back, never the live shared path. The hook runs in the process's
+# working directory, the same one QEMU resolves guest_uart_serial against,
+# so the source path is guest_uart_serial verbatim and does not depend on
+# how deep output_dir is. Run tools/run_campaign.py from the repo root.
+# No "|| true": a failed copy fails the hook, FIM marks that injection
+# infrastructure_failure, and run_campaign.py never counts a missing
+# console as zero lines (which would read as a hang).
+hooks:
+  injection_end: "cp results/guest_uart.log {injection_outdir}/uart1_console.log"

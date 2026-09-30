@@ -1,0 +1,120 @@
+# Template for a new campaign against a Zephyr sample other than
+# philosophers/synchronization. Copy this file, fill in every <FILL:...>
+# placeholder from your own build, delete this header comment block, and
+# confirm every symbol/offset against your ACTUAL built ELF (pyelftools
+# or riscv-none-elf-nm) before trusting results - never assume a symbol
+# name/size/offset from source code alone. See README.md's "Extending to
+# a different Zephyr sample or fault target" and zephyr/README.md's note
+# on why generated build output, not source, governs behavior.
+#
+# Nothing in this file is PolarFire/Zephyr-magic beyond what's commented
+# below - every value here is either a real filesystem path your own
+# tools/build_all.sh run produced, or a real symbol/offset you confirm
+# against your own ELF the same way this template's own configs were
+# (see README.md's per-config verification notes).
+
+campaign_name: "<FILL: unique name, becomes the results/ subdir>"
+description: "<FILL: one line, what fault + what target>"
+
+# <FILL: your sample's name, e.g. samples/your_sample -> "zephyr_your_sample">
+benchmark: "<FILL>"
+# Path to the built Zephyr ELF for THIS sample (symbol resolution only -
+# NOT -kernel-loaded; the SD image, built via hss-payload-generator from
+# this same ELF, is what actually boots it). If built via
+# `tools/build_all.sh $ZEPHYR_BASE/samples/your_sample build/your_sample`,
+# this is build/your_sample/zephyr.elf.
+elf_path: "<FILL: path to your sample's zephyr.elf>"
+
+# The HSS is sample-independent (it just reads whatever GPT boot image
+# the SD card has) - reuse the same hss-l2scratch.elf any other config
+# in this repo produced, no need to rebuild it per sample.
+firmware_path: "build/hss-l2scratch.elf"
+
+# GPT disk image tools/make_gpt_image.py built from YOUR sample's boot
+# image (not philosophers'/synchronization's).
+sd_image_path: "<FILL: path to your sample's zephyr_sd.img>"
+
+# Zephyr's console (MMUART1/uart1) routed to a file - same for every
+# sample on this board, no per-sample change needed. See
+# zephyr/README.md for why this is a SEPARATE uart from the HSS's own.
+guest_uart_serial: "results/guest_uart.log"
+
+qemu_path: "~/xuantie/qemu/build/qemu-system-riscv64"
+gdb_path: "/usr/bin/gdb-multiarch"
+
+qemu_machine: "microchip-icicle-kit"
+soc: "microchip-icicle-kit"
+num_cores: 5                          # E51 + 4x U54 (whole SoC) - fixed, PolarFire always has exactly this topology
+target_cluster: 1                     # u-cluster (E51=0, U54=1) - fixed unless you're targeting the E51 itself
+# Which of the 4 U54 harts (0-3, maps to TRM hart 1-4) GDB binds to
+# before continuing to inject_at_symbol. Every shipped config in this
+# repo pins 0 (the first U54); use tools/run_hart_sweep.py instead of
+# hand-editing this if you want results from all 4.
+target_core: 0
+qemu_memory: "2G"                     # icicle-kit rejects <1.5G
+
+seed: 1234
+num_injections: 20
+num_workers: 1
+
+# Breakpoint-mode, not icount: the SD/GPT boot is long and non-
+# deterministic in real wall-clock time (SDHCI DMA under QEMU), so
+# instruction-count-based injection timing is unreliable here - this is
+# a property of the boot path, not of any particular sample, so keep
+# this as-is.
+injection_mode: "breakpoint"
+
+target_types:
+  - "<FILL: memory OR register - QEMU PolarFire campaigns support only
+     these two; cache/DRAM injection needs the gem5 backend instead>"
+
+# --- memory campaign fields (delete if target_types is register) ---
+# Name a real global/static data symbol in YOUR sample - confirm its
+# address AND size against the built ELF first (e.g.:
+#   python3 -c "from elftools.elf.elffile import ELFFile; ..."
+# or riscv-none-elf-nm elf_path | grep <name>) - do not copy a symbol
+# name from source without checking it survived compilation with the
+# name/size you expect.
+target_variable: "<FILL>"
+memory_access_size: 8                 # 8 matches this template's other configs' 64-bit corrupting writes; narrower access sizes are valid too
+
+# --- register campaign fields (delete if target_types is memory) ---
+# target_registers:
+#   - "<FILL: ABI register names, e.g. x10/a0, x1/ra - confirm against
+#      a real disassembly of inject_at_symbol, not assumed from a
+#      calling-convention guess>"
+
+fault_model: "single_bit_flip"        # or stuck_at_0 / stuck_at_1
+bit_width: 64
+
+# A function reached only AFTER the boot has genuinely completed and
+# (for a real SMP-relevant test) all 4 U54s are confirmed running - not
+# some early init function that might fire before the system is in a
+# meaningful state. Confirm this is a real STT_FUNC symbol in your ELF,
+# and that its size/address make sense, the same way `philosopher` was
+# confirmed for the shipped configs (see README.md).
+inject_at_symbol: "<FILL>"
+# inject_at_offset: 0x0               # optional: byte offset from inject_at_symbol's start (register campaigns only) - re-disassemble and confirm, see zephyr_philosophers_register.yaml's comment for what "confirmed" looks like
+
+# tools/run_campaign.py-only (FIM itself ignores this key): a substring
+# guaranteed to appear in every live console line your sample prints
+# while running normally. REQUIRED - run_campaign.py refuses to guess
+# this, because a wrong guess silently misclassifies every injection as
+# a hang. Pick something that appears in NORMAL, ONGOING output, not
+# just once at boot.
+console_marker: "<FILL>"
+
+# Boot alone takes several real seconds (SDHCI DMA under QEMU is not
+# fast); this needs to be boot time + however long you want to observe
+# post-injection behavior for a hang to become visible.
+timeout: 90
+output_dir: "results/<FILL: matches campaign_name above>"
+
+# Archives this run's console into its own per-injection dir before the
+# next injection's QEMU process overwrites the shared guest_uart_serial
+# file - unchanged mechanism regardless of sample, copy as-is. The
+# source path must equal guest_uart_serial above. See
+# zephyr_philosophers_forkobjs.yaml's own comment for why it has no
+# "|| true".
+hooks:
+  injection_end: "cp results/guest_uart.log {injection_outdir}/uart1_console.log"

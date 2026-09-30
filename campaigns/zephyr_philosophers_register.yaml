@@ -1,0 +1,66 @@
+# Same Zephyr SMP philosophers / SD-GPT PolarFire boot as
+# zephyr_philosophers_forkobjs.yaml, but a RegisterCampaign: flip GPRs
+# live in philosopher()'s scheduling loop rather than the mutex array.
+# Proves the template's firmware+SD path works for the other QEMU
+# campaign class this FIM tree actually supports (cache/DRAM need gem5).
+#
+# elf_path/firmware_path/sd_image_path assume tools/build_all.sh was run
+# from this directory.
+
+campaign_name: "zephyr_philosophers_register"
+description: "Register injection into a U54 running Zephyr philosopher(), SD/GPT boot"
+
+benchmark: "zephyr_philosophers"
+elf_path: "build/zephyr.elf"
+firmware_path: "build/hss-l2scratch.elf"
+sd_image_path: "build/zephyr_sd.img"
+guest_uart_serial: "results/guest_uart.log"
+
+qemu_path: "~/xuantie/qemu/build/qemu-system-riscv64"
+gdb_path: "/usr/bin/gdb-multiarch"
+
+qemu_machine: "microchip-icicle-kit"
+soc: "microchip-icicle-kit"
+num_cores: 5
+target_cluster: 1                     # u-cluster (register write is per-hart)
+target_core: 0
+qemu_memory: "2G"
+
+seed: 1234
+num_injections: 20
+num_workers: 1
+
+injection_mode: "breakpoint"
+
+target_types:
+  - "register"
+
+# Live at philosopher+0x76 (the while(1) body, after the prologue has
+# parked my_id in s2 and the two fork pointers in s3/s4):
+#   x10/a0  - about to be reloaded as the philosopher id
+#   x1/ra   - return address into the loop
+#   x18/s2  - my_id
+#   x19/s3  - fork1 (k_mutex *)
+#   x20/s4  - fork2 (k_mutex *)
+# Flipping s3/s4 is the register analogue of corrupting fork_objs[]:
+# the next take()/drop() uses a bogus mutex pointer.
+target_registers:
+  - "x10"
+  - "x1"
+  - "x18"
+  - "x19"
+  - "x20"
+
+fault_model: "single_bit_flip"
+bit_width: 64
+
+inject_at_symbol: "philosopher"
+inject_at_offset: 0x76
+
+console_marker: "Philosopher"
+
+timeout: 90
+output_dir: "results/zephyr_philosophers_register"
+
+hooks:
+  injection_end: "cp results/guest_uart.log {injection_outdir}/uart1_console.log"

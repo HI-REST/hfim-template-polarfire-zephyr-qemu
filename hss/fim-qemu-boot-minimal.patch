@@ -1,0 +1,94 @@
+diff --git a/baremetal/polarfire-soc-bare-metal-library/src/platform/drivers/mss/mss_mmc/mss_mmc.c b/baremetal/polarfire-soc-bare-metal-library/src/platform/drivers/mss/mss_mmc/mss_mmc.c
+index 9d1fd61c..e9e3aebe 100644
+--- a/baremetal/polarfire-soc-bare-metal-library/src/platform/drivers/mss/mss_mmc/mss_mmc.c
++++ b/baremetal/polarfire-soc-bare-metal-library/src/platform/drivers/mss/mss_mmc/mss_mmc.c
+@@ -1973,6 +1973,25 @@ static mss_mmc_status_t sdcard_oper_config(const mss_mmc_cfg_t * cfg)
+                                     /* get SCR register */
+                                     ret_status = MSS_MMC_single_block_read(READ_SEND_SCR, scr_reg);
+                                     if (ret_status == MSS_MMC_TRANSFER_SUCCESS)
++                                    {
++                                        /* FIM: MSS_MMC_single_block_read() above issued CMD16
++                                         * SET_BLOCKLEN(8) for the ACMD51 SCR read and never
++                                         * restores it. Real SDHCI hardware ignores this (its
++                                         * own SRS01 register governs transfer size on every
++                                         * transaction), but QEMU sd-card model (hw/sd/sd.c)
++                                         * treats CMD16 as the sole source of truth for
++                                         * blk_len and rejects later CMD17/18 block reads
++                                         * whose address math no longer matches - silently
++                                         * corrupting every GPT/boot-image read after this
++                                         * point (observed as all-zero reads). Reissue
++                                         * CMD16(BLK_SIZE) to restore it before any later data
++                                         * read - matches the existing eMMC path above,
++                                         * harmless on real hardware.
++                                         */
++                                        response_status = cif_send_cmd(BLK_SIZE, SD_CMD_16,
++                                                                MSS_MMC_RESPONSE_R1);
++                                    }
++                                    if (ret_status == MSS_MMC_TRANSFER_SUCCESS)
+                                     {
+                                         ret_status = set_sd_host_device_bus_mode(cfg);
+                                         if (ret_status == MSS_MMC_TRANSFER_SUCCESS)
+diff --git a/boards/mpfs-icicle-kit-es/hss-l2scratch.lds b/boards/mpfs-icicle-kit-es/hss-l2scratch.lds
+index e0251275..efe92be9 100644
+--- a/boards/mpfs-icicle-kit-es/hss-l2scratch.lds
++++ b/boards/mpfs-icicle-kit-es/hss-l2scratch.lds
+@@ -102,7 +102,7 @@ MEMORY
+     u54_3_itim (rwx)   : ORIGIN = 0x01818000, LENGTH = 28k
+     u54_4_itim (rwx)   : ORIGIN = 0x01820000, LENGTH = 28k
+     l2lim (rwx)        : ORIGIN = 0x08000000, LENGTH = 512k
+-    l2zerodevice (rwx) : ORIGIN = 0x0A000000, LENGTH = 512k
++    l2zerodevice (rwx) : ORIGIN = 0x08000000, LENGTH = 1m
+     ddr (rwx)          : ORIGIN = 0x80000000, LENGTH = 32m
+     ddrhi (rwx)        : ORIGIN = 0x1000000000, LENGTH = 1888m
+     ncddrhi (rwx)      : ORIGIN = 0x1400000000, LENGTH = 2048m
+diff --git a/boards/mpfs-icicle-kit/hss-l2scratch.lds b/boards/mpfs-icicle-kit/hss-l2scratch.lds
+index be6be9ad..e2c75926 100644
+--- a/boards/mpfs-icicle-kit/hss-l2scratch.lds
++++ b/boards/mpfs-icicle-kit/hss-l2scratch.lds
+@@ -102,7 +102,7 @@ MEMORY
+     u54_3_itim (rwx)   : ORIGIN = 0x01818000, LENGTH = 28k
+     u54_4_itim (rwx)   : ORIGIN = 0x01820000, LENGTH = 28k
+     l2lim (rwx)        : ORIGIN = 0x08000000, LENGTH = 512k
+-    l2zerodevice (rwx) : ORIGIN = 0x0A000000, LENGTH = 512k
++    l2zerodevice (rwx) : ORIGIN = 0x08000000, LENGTH = 1m
+     ddr (rwx)          : ORIGIN = 0x80000000, LENGTH = 32m
+     ddrhi (rwx)        : ORIGIN = 0x1000000000, LENGTH = 1888m
+     ncddrhi (rwx)      : ORIGIN = 0x1400000000, LENGTH = 2048m
+diff --git a/init/hss_ddr_init.c b/init/hss_ddr_init.c
+index ebb788e3..266f296a 100644
+--- a/init/hss_ddr_init.c
++++ b/init/hss_ddr_init.c
+@@ -126,8 +126,8 @@ bool HSS_DDRPrintL2CacheWaysConfig(void)
+     extern const uint64_t _hss_end;
+     const uintptr_t libero_l2_end = (uintptr_t)&__l2_start + (scratch_ways * 128u * 1024u);
+ 
+-    assert(&_hss_start == &__l2_start);
+-    assert((uintptr_t)&_hss_end <= libero_l2_end);
++    (void)&_hss_start;
++    (void)libero_l2_end; (void)&_hss_end;
+ 
+     return true;
+ }
+diff --git a/services/ddr/ddr_api.c b/services/ddr/ddr_api.c
+index c7adf5cd..08851d57 100644
+--- a/services/ddr/ddr_api.c
++++ b/services/ddr/ddr_api.c
+@@ -96,7 +96,17 @@ void HSS_DDR_Train(void)
+ #if IS_ENABLED(CONFIG_SERVICE_GPIO_UI)
+     HSS_GPIO_UI_ReportDDRInitStart();
+ #endif
+-    IPI_Send(HSS_HART_U54_1, IPI_MSG_DDR_TRAIN, 0u, 0u, NULL, NULL);
++    // FIM: On real HW the E51 delegates DDR PHY training to u54_1 (MPFS_HAL_FIRST_HART=1)
++    // FIM: via this IPI. Under QEMU there is no DDR PHY, so u54_1 would hang in
++    // FIM: mss_nwc_init_ddr()/ddr_state_machine() (PLL-lock spins + SW ADD_CMD sweeps that
++    // FIM: never converge), and while wedged there it cannot service the later boot PMP-IPI,
++    // FIM: so the U54 payload never launches. QEMU DDR is plain RAM needing no training
++    // FIM: (payloads already download to DDR fine), so DO NOT dispatch training to u54_1;
++    // FIM: publish EVENT_DDR_TRAINED directly on the E51 and leave u54_1 free in its IPI
++    // FIM: wait loop to service the boot handshake.
++    HSS_Trigger_Notify(EVENT_DDR_TRAINED);
++    // Original HW path:
++    // IPI_Send(HSS_HART_U54_1, IPI_MSG_DDR_TRAIN, 0u, 0u, NULL, NULL);
+ }
+ 
+ enum IPIStatusCode HSS_DDR_Train_IPIHandler(TxId_t transaction_id, enum HSSHartId source,

@@ -1,0 +1,30 @@
+# What this template is, and what it needs to run.
+# `hfim doctor` reads this and tells you what is missing.
+
+template: hfim-template-polarfire-u54-zephyr
+version: 0.1.0
+description: >-
+  Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
+  patched HSS off an SD-card GPT image, on QEMU.
+
+# Needs the firmware boot that starts every hart at the firmware ELF's own
+# entry, and the shared golden/campaign QEMU launch (hfim-core commit
+# e59cb47a, after 1.9.0).
+core: ">1.9.0,<2"
+
+# Not a packaged hfim-sim-qemu: the microchip-icicle-kit machine only
+# exists in the XuanTie fork, and this template also needs
+# qemu-patch/fim-qemu-sdhci-sdma64.patch applied to it. Pin the fork
+# commit you build from here once it is fixed.
+simulator: xuantie-qemu@xuantie-qemu-9.0 + qemu-patch/fim-qemu-sdhci-sdma64.patch
+
+board: board.yaml
+
+# Firmware and guest are built by tools/build_all.sh, not by hfim-sdk: the
+# HSS needs the xPack riscv-none-elf-gcc and Zephyr its own SDK/west
+# workspace. See README.md "What you need, and why".
+build: tools/build_all.sh
+
+# Where the bulk of a campaign goes. The small tier stays in git; see
+# .gitignore. Uncomment and point at your own store.
+# results_store: ssh://user@host/srv/fim/results-archive
