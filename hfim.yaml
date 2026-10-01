@@ -8,8 +8,9 @@ description: >-
   patched HSS off an SD-card GPT image, on QEMU.
 
 # Needs the firmware boot that starts every hart at the firmware ELF's own
-# entry, and the shared golden/campaign QEMU launch (hfim-core commit
-# e59cb47a, after 1.9.0).
+# entry, and the shared golden/campaign QEMU launch (hfim-core commits
+# e59cb47a and 3fdb1fed, after 1.9.0). The second ends a run at the
+# completion line of a sample that never exits (pi, pktqueue).
 core: ">1.9.0,<2"
 
 # Not a packaged hfim-sim-qemu: the microchip-icicle-kit machine only

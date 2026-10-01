@@ -1,0 +1,60 @@
+# `samples/arch/smp/pi`: 16 threads each compute 240 digits of pi, spread
+# over the 4 U54 cores; main prints every thread's digits. Injected at the
+# first entry of the worker, test_thread.
+#
+# Target: GPRs live at test_thread entry: a0 = the shared counter, a1 = this
+# thread's result buffer, ra, sp and s0. Pointer flips should give
+# crashes, hangs or results written to the wrong place.
+
+campaign_name: "zephyr_pi_register"
+description: "register SEU, Zephyr SMP pi (register), SD/GPT boot"
+
+benchmark: "zephyr_pi"
+elf_path: "build/pi/zephyr.elf"
+firmware_path: "build/pi/hss-l2scratch.elf"
+sd_image_path: "build/pi/zephyr_sd.img"
+guest_uart_serial: "results/guest_uart.log"
+
+qemu_path: "~/xuantie/qemu/build/qemu-system-riscv64"
+gdb_path: "/usr/bin/gdb-multiarch"
+
+qemu_machine: "microchip-icicle-kit"
+soc: "microchip-icicle-kit"
+num_cores: 5
+target_cluster: 1
+target_core: 0
+qemu_memory: "2G"
+
+seed: 1234
+num_injections: 20
+num_workers: 1
+
+injection_mode: "breakpoint"
+inject_at_symbol: "test_thread"
+
+target_types:
+  - "register"
+target_registers:
+  - "x1"    # ra
+  - "x2"    # sp
+  - "x8"    # s0
+  - "x10"   # a0
+  - "x11"   # a1
+
+fault_model: "single_bit_flip"
+bit_width: 64
+
+# The program ends by itself: FIM stops the run when one of these appears
+# on Zephyr's console (guest_uart_serial) instead of waiting out the
+# timeout. A run that never prints one is a hang.
+completion_patterns: ["All 16 threads executed"]
+
+# Result lines compared against the fault-free calibration's
+# (tools/run_calibration.py): same lines -> masked, different -> sdc.
+console_marker: "Pi value calculated"
+
+timeout: 30
+output_dir: "results/zephyr_pi_register"
+
+hooks:
+  injection_end: "cp results/guest_uart.log {injection_outdir}/uart1_console.log"

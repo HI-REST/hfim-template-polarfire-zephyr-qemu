@@ -40,6 +40,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import sys
 
 import yaml
@@ -90,19 +91,57 @@ def classify_relative(status_counts, min_ratio=0.5):
 ZEPHYR_FATAL = "ZEPHYR FATAL ERROR"
 
 
-def load_calibration(benchmark, timeout):
-    """Fault-free reference for this benchmark, if one was measured with the
-    same run length; a different timeout means different console counts."""
+def load_calibration(benchmark, timeout, terminating=False):
+    """Fault-free reference for this benchmark. Count-based classification
+    needs it measured with the same run length (a different timeout means
+    different console counts); a terminating program is compared by its
+    result lines, which do not depend on run length."""
     path = os.path.join("results", "calibration", benchmark, "calibration.json")
     if not os.path.isfile(path):
         return None
     with open(path) as fh:
         calib = json.load(fh)
+    if terminating:
+        if not calib.get("deterministic", False):
+            print("WARNING: fault-free runs printed different result lines; "
+                  "SDC cannot be told from noise. Ignoring calibration.",
+                  file=sys.stderr)
+            return None
+        return calib
     if float(calib["duration_s"]) != float(timeout):
         print(f"WARNING: calibration ran {calib['duration_s']}s but this "
               f"campaign's timeout is {timeout}s; ignoring it.", file=sys.stderr)
         return None
     return calib
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def result_lines(text, marker):
+    """Console lines containing marker, ANSI escapes stripped (same rule
+    as tools/run_calibration.py, so both sides compare like with like)."""
+    return [ANSI.sub("", ln).strip() for ln in text.splitlines() if marker in ln]
+
+
+def classify_terminating(text, marker, calib, completion, detected):
+    """Classify a run of a program that ends by itself (pi, pktqueue).
+
+    crash    - Zephyr reported a fatal error
+    detected - the program's own check caught it (a detected_patterns hit)
+    hang     - it never printed a completion pattern before the timeout
+    masked   - it finished with exactly the fault-free result lines
+    sdc      - it finished, unaware, with different result lines
+    """
+    if ZEPHYR_FATAL in text:
+        return "crash"
+    if any(p in text for p in detected):
+        return "detected"
+    if not any(p in text for p in completion):
+        return "hang"
+    if result_lines(text, marker) == calib["reference_lines"]:
+        return "masked"
+    return "sdc"
 
 
 def classify_calibrated(count, text, calib, sigmas=4.0, hang_ratio=0.5):
@@ -263,8 +302,14 @@ def main():
     # Pass 2: classify relative to the campaign's own peak count (only
     # over non-infrastructure runs - a transport failure never reached
     # the target at all and would only drag the peak's reference down).
+    completion = campaign.config.get("completion_patterns") or []
+    detected = raw.get("detected_patterns") or []
+    terminating = bool(completion)
     calib = load_calibration(campaign.config.get("benchmark", ""),
-                             campaign.config["timeout"])
+                             campaign.config["timeout"], terminating)
+    if terminating and calib is None:
+        sys.exit("FAIL: a terminating benchmark needs a deterministic "
+                 "calibration (tools/run_calibration.py) to tell SDC apart.")
     if calib is None:
         print("WARNING: no usable results/calibration/<benchmark>/calibration.json; "
               "falling back to the campaign-relative peak, which has no "
@@ -277,6 +322,8 @@ def main():
     for r, is_infra, uart_bytes, status_lines, archive_path, text in entries:
         if is_infra:
             outcome = "infrastructure-error"
+        elif terminating:
+            outcome = classify_terminating(text, marker, calib, completion, detected)
         elif calib is not None:
             outcome = classify_calibrated(status_lines, text, calib)
         elif ZEPHYR_FATAL in text:

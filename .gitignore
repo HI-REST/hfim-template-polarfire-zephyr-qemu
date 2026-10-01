@@ -8,3 +8,4 @@ golden/
 *.img
 !hss/*.patch
 !qemu-patch/*.patch
+__pycache__/

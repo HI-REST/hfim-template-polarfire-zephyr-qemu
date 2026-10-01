@@ -19,6 +19,7 @@ free run does not.
 import argparse
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -27,6 +28,16 @@ import yaml
 
 from fim.core.qemu_controller import (
     QEMUController, alloc_free_tcp_port, qemu_kwargs_from_config)
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def result_lines(text, marker):
+    """The lines that carry the program's result: every console line
+    containing console_marker, ANSI escapes stripped. Timing lines are left
+    out by choosing a marker that does not match them."""
+    return [ANSI.sub("", ln).strip() for ln in text.splitlines() if marker in ln]
 
 
 def main():
@@ -49,6 +60,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     counts = []
+    references = []
     for i in range(1, args.runs + 1):
         console = os.path.join(out_dir, f"run_{i:02d}_uart1.log")
         run_cfg = dict(cfg, guest_uart_serial=console)
@@ -66,8 +78,10 @@ def main():
         finally:
             qemu.stop()
         with open(console, "rb") as fh:
-            n = fh.read().decode("utf-8", errors="replace").count(marker)
+            text = fh.read().decode("utf-8", errors="replace")
+        n = text.count(marker)
         counts.append(n)
+        references.append(result_lines(text, marker))
         print(f"run {i}/{args.runs}: {n} x {marker!r}", flush=True)
 
     mean = statistics.mean(counts)
@@ -82,6 +96,11 @@ def main():
         "max": max(counts),
         "stdev": statistics.stdev(counts) if len(counts) > 1 else 0.0,
         "min_over_max": min(counts) / max(counts) if max(counts) else 0.0,
+        # For a program that terminates: its result lines, and whether every
+        # fault-free run printed exactly the same ones. A benchmark whose
+        # fault-free result varies cannot tell SDC from noise this way.
+        "reference_lines": references[0],
+        "deterministic": all(r == references[0] for r in references),
     }
     with open(os.path.join(out_dir, "calibration.json"), "w") as fh:
         json.dump(summary, fh, indent=1)
