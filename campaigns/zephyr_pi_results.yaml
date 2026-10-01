@@ -1,0 +1,58 @@
+# `samples/arch/smp/pi`: 16 threads each compute 240 digits of pi, spread
+# over the 4 U54 cores; main prints every thread's digits.
+#
+# Target: the 16 result buffers, flipped after every worker has finished
+# and before main prints them. main+0x9a is the sys_clock_cycle_get_32 call
+# right after `while (th_counter)`: reached once, only when all 16 are done
+# (check with objdump after a rebuild). A flip in a digit is an sdc; one in
+# a terminating NUL runs the line into the next buffer, also an sdc.
+
+campaign_name: "zephyr_pi_results"
+description: "memory SEU, Zephyr SMP pi (results), SD/GPT boot"
+
+benchmark: "zephyr_pi"
+elf_path: "build/pi/zephyr.elf"
+firmware_path: "build/pi/hss-l2scratch.elf"
+sd_image_path: "build/pi/zephyr_sd.img"
+guest_uart_serial: "results/guest_uart.log"
+
+qemu_path: "~/xuantie/qemu/build/qemu-system-riscv64"
+gdb_path: "/usr/bin/gdb-multiarch"
+
+qemu_machine: "microchip-icicle-kit"
+soc: "microchip-icicle-kit"
+num_cores: 5
+target_cluster: 1
+target_core: 0
+qemu_memory: "2G"
+
+seed: 1234
+num_injections: 20
+num_workers: 1
+
+injection_mode: "breakpoint"
+inject_at_symbol: "main"
+inject_at_offset: 0x9a
+
+target_types:
+  - "memory"
+target_variable: "th_buffer"
+memory_access_size: 8
+
+fault_model: "single_bit_flip"
+bit_width: 64
+
+# The program ends by itself: FIM stops the run when one of these appears
+# on Zephyr's console (guest_uart_serial) instead of waiting out the
+# timeout. A run that never prints one is a hang.
+completion_patterns: ["All 16 threads executed"]
+
+# Result lines compared against the fault-free calibration's
+# (tools/run_calibration.py): same lines -> masked, different -> sdc.
+console_marker: "Pi value calculated"
+
+timeout: 30
+output_dir: "results/zephyr_pi_results"
+
+hooks:
+  injection_end: "cp results/guest_uart.log {injection_outdir}/uart1_console.log"
