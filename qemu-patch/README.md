@@ -30,10 +30,19 @@ writing to the wrong place.
 
 ## The fix
 
-`fim-qemu-sdhci-sdma64.patch`, made against `github.com/XUANTIE-RV/qemu`
-branch `xuantie-qemu-9.0`, the build verified here. It also applies
-cleanly to upstream QEMU 9.2.3, which has the same `microchip-icicle-kit`
-machine:
+Two copies of the same change, one per QEMU tree (the changed lines are
+identical; only context and line numbers differ, and `git apply` refuses
+one on the other):
+
+- `fim-qemu-sdhci-sdma64-qemu-9.2.3.patch`: upstream QEMU v9.2.3, the
+  version hfim-sim-qemu packages. Upstream 9.2.3 has the bug too: without
+  the patch the HSS falls back to its built-in dummy payload and the U54
+  ends in `[Fatal]`. With it, the template's campaigns ran on 9.2.3
+  (2026-10-02).
+- `fim-qemu-sdhci-sdma64.patch`: `github.com/XUANTIE-RV/qemu` branch
+  `xuantie-qemu-9.0`, the lab server's build.
+
+What it does:
 
 - Adds a `fim_sdma_high_addr` field to `SDHCIState`
   (`include/hw/sd/sdhci.h`).
@@ -94,8 +103,9 @@ template's design, not only for large payloads.
 
 ## Apply
 
-    cd /path/to/qemu
-    git apply /path/to/this/qemu-patch/fim-qemu-sdhci-sdma64.patch
+    cd /path/to/qemu                      # v9.2.3, or the XuanTie fork
+    git apply /path/to/this/qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch
+    # (fim-qemu-sdhci-sdma64.patch for the XuanTie fork)
     # rebuild as usual (ninja -C build, or your existing configure/make flow)
 
 This changes shared QEMU code (`hw/sd/sdhci.c` is not PolarFire-specific),

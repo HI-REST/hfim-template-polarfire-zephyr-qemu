@@ -13,12 +13,11 @@ description: >-
 # (hfim-sim-qemu's plugins/icount_breakpoint.c, built against this QEMU).
 core: ">=1.11.0,<2"
 
-# Any QEMU 9.x with the microchip-icicle-kit machine, plus
-# qemu-patch/fim-qemu-sdhci-sdma64.patch. Verified on the XuanTie fork
-# (xuantie-qemu-9.0), the build the lab server runs. Upstream QEMU 9.2.3,
-# which hfim-sim-qemu packages, has the same machine and the patch applies
-# to it cleanly, but no campaign has run on it yet.
-simulator: xuantie-qemu@xuantie-qemu-9.0 + qemu-patch/fim-qemu-sdhci-sdma64.patch
+# Upstream QEMU 9.2.3, the version hfim-sim-qemu packages, plus the SDHCI
+# fix in qemu-patch/ (the -qemu-9.2.3 variant). Without the fix the HSS
+# cannot read the SD card on 9.2.3 either. The XuanTie fork
+# (xuantie-qemu-9.0) also works, with the plain variant.
+simulator: hfim-sim-qemu@9.2.3 + qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch
 
 board: board.yaml
 
