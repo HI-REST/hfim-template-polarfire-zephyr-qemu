@@ -30,9 +30,10 @@ writing to the wrong place.
 
 ## The fix
 
-`fim-qemu-sdhci-sdma64.patch`, against `github.com/XUANTIE-RV/qemu`
-branch `xuantie-qemu-9.0` (the only fork with `microchip-icicle-kit`
-support - see the repo root README):
+`fim-qemu-sdhci-sdma64.patch`, made against `github.com/XUANTIE-RV/qemu`
+branch `xuantie-qemu-9.0`, the build verified here. It also applies
+cleanly to upstream QEMU 9.2.3, which has the same `microchip-icicle-kit`
+machine:
 
 - Adds a `fim_sdma_high_addr` field to `SDHCIState`
   (`include/hw/sd/sdhci.h`).
@@ -93,7 +94,7 @@ template's design, not only for large payloads.
 
 ## Apply
 
-    cd /path/to/xuantie-qemu
+    cd /path/to/qemu
     git apply /path/to/this/qemu-patch/fim-qemu-sdhci-sdma64.patch
     # rebuild as usual (ninja -C build, or your existing configure/make flow)
 

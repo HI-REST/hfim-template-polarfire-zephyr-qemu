@@ -13,10 +13,11 @@ description: >-
 # (hfim-sim-qemu's plugins/icount_breakpoint.c, built against this QEMU).
 core: ">=1.11.0,<2"
 
-# Not a packaged hfim-sim-qemu: the microchip-icicle-kit machine only
-# exists in the XuanTie fork, and this template also needs
-# qemu-patch/fim-qemu-sdhci-sdma64.patch applied to it. Pin the fork
-# commit you build from here once it is fixed.
+# Any QEMU 9.x with the microchip-icicle-kit machine, plus
+# qemu-patch/fim-qemu-sdhci-sdma64.patch. Verified on the XuanTie fork
+# (xuantie-qemu-9.0), the build the lab server runs. Upstream QEMU 9.2.3,
+# which hfim-sim-qemu packages, has the same machine and the patch applies
+# to it cleanly, but no campaign has run on it yet.
 simulator: xuantie-qemu@xuantie-qemu-9.0 + qemu-patch/fim-qemu-sdhci-sdma64.patch
 
 board: board.yaml
