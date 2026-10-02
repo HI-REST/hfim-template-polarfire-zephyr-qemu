@@ -7,17 +7,17 @@ description: >-
   Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
   patched HSS off an SD-card GPT image, on QEMU.
 
-# Needs hfim-core 1.11.0: firmware boot at the HSS's own entry, a run
+# Needs hfim-core 1.11.1: firmware boot at the HSS's own entry, a run
 # that ends at fim_exit on a machine with no exit device, a guest console
 # per QEMU instance, and a large hit instance counted by the icount plugin
 # (hfim-sim-qemu's plugins/icount_breakpoint.c, built against this QEMU).
-core: ">=1.11.0,<2"
+core: ">=1.11.1,<2"
 
-# Upstream QEMU 9.2.3, the version hfim-sim-qemu packages, plus the SDHCI
-# fix in qemu-patch/ (the -qemu-9.2.3 variant). Without the fix the HSS
-# cannot read the SD card on 9.2.3 either. The XuanTie fork
-# (xuantie-qemu-9.0) also works, with the plain variant.
-simulator: hfim-sim-qemu@9.2.3 + qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch
+# hfim-sim-qemu 9.2.3, built from its commit 190f608 or later: that build
+# carries the SDHCI SDMA fix the HSS's SD boot needs (without it the HSS
+# cannot read the card). qemu-patch/ has the same fix for building QEMU
+# by hand, and for the XuanTie fork (xuantie-qemu-9.0), which also works.
+simulator: hfim-sim-qemu@9.2.3
 
 board: board.yaml
 

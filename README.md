@@ -21,13 +21,13 @@ cores and shared kernel objects.
 
 | Piece | Where | Why |
 |---|---|---|
-| hfim-core 1.11.0 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
-| QEMU 9.2.3 (upstream, as hfim-sim-qemu builds it) with `qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch` | the `microchip-icicle-kit` machine, and a fix for SDHCI DMA above 4 GiB that the SD card exposes (`qemu-patch/README.md`). The XuanTie fork, branch `xuantie-qemu-9.0`, works too with `fim-qemu-sdhci-sdma64.patch` |
+| hfim-core 1.11.1 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
+| hfim-sim-qemu 9.2.3, built from its commit `190f608` or later | upstream QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`). Building QEMU yourself: apply `qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch` to v9.2.3, or `fim-qemu-sdhci-sdma64.patch` to the XuanTie fork, branch `xuantie-qemu-9.0` |
 | hfim-sim-qemu's icount plugin (`plugins/icount_breakpoint.c`) | built against that QEMU, in its `plugins/` directory | the golden's window histogram, and counting a large hit instance inside QEMU |
 | xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
 | Zephyr SDK and a west workspace | `docs.zephyrproject.org` | verified with SDK 0.16.8 and Zephyr `d1978d9a35e`; no Zephyr source changes |
 
-The QEMU is not packaged as an `hfim-sim-*` yet. FIM takes the riscv64
+FIM takes the riscv64
 QEMU and gdb from its toolchain configuration (`fim/configs/toolchains.json`,
 or `toolchains.remote.json` on Linux), and the plugin from that QEMU's
 `plugins/` directory. If that QEMU is not the patched build, add
