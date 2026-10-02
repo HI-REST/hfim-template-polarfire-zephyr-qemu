@@ -1,7 +1,8 @@
 # Zephyr SMP build inputs
 
-One small config fragment, applied on top of the `philosophers` sample
-(or any other Zephyr sample/app) targeting `mpfs_icicle/polarfire/smp`.
+One small config fragment, applied on top of any Zephyr sample or app
+targeting `mpfs_icicle/polarfire/smp` (`tools/build_all.sh` builds
+`samples/arch/smp/pi` and `samples/arch/smp/pktqueue` with it).
 It doesn't touch Zephyr's own source tree - it's passed to `west
 build`/`cmake` as extra config, so it applies the same way to any sample.
 
@@ -34,17 +35,17 @@ Confirmed via the generated `zephyr.dts`/`.config` in the build output,
 not just reading source - the SMP board file's `zephyr,console = &uart1`
 (not `uart0`, the base non-SMP board's console) was caught the same way.
 
-## Building (example: philosophers)
+## Building (example: pi)
 
     west build -b mpfs_icicle/polarfire/smp \
         -- \
         -DEXTRA_CONF_FILE=$PWD/smp_4cpu.conf \
-        <path-to-zephyr>/samples/philosophers
+        <path-to-zephyr>/samples/arch/smp/pi
 
     readelf -h build/zephyr/zephyr.elf | grep "Entry point"
     # expect: 0x80000000 (the SMP board's own default - no relocation)
 
-`tools/build_all.sh` runs exactly this for the `philosophers` sample by
+`tools/build_all.sh` runs exactly this for `pi` and `pktqueue` by
 default; pass a different sample path to build something else against
 the same fragment.
 

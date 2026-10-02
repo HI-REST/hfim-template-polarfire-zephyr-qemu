@@ -19,20 +19,30 @@
 #     XPACK_CC_DIR=<dir with riscv-none-elf-gcc> \
 #     ./build_all.sh [SAMPLE_DIR] [WORKDIR]
 #
-# SAMPLE_DIR defaults to $ZEPHYR_BASE/samples/philosophers - the SMP demo
-# this template's captures/docs use. Pass any other Zephyr
-# sample/application directory to build something else against the same
-# config fragment in ../zephyr/.
+# With no arguments it builds the two samples the campaigns in
+# ../campaigns/ run, into the directories they name:
+#   samples/arch/smp/pi        -> build/pi/
+#   samples/arch/smp/pktqueue  -> build/pktqueue/
+# Pass SAMPLE_DIR (and optionally WORKDIR) to build any other Zephyr
+# sample/application against the same config fragment in ../zephyr/.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+
+if [ $# -eq 0 ]; then
+    : "${ZEPHYR_BASE:?set ZEPHYR_BASE to a west-initialized zephyr checkout}"
+    for sample in pi pktqueue; do
+        "$0" "$ZEPHYR_BASE/samples/arch/smp/$sample" "$ROOT/build/$sample"
+    done
+    exit 0
+fi
 
 ZEPHYR_BASE="${ZEPHYR_BASE:?set ZEPHYR_BASE to a west-initialized zephyr checkout}"
 ZEPHYR_PYTHON="${ZEPHYR_PYTHON:?set ZEPHYR_PYTHON to a python3 with west+pyelftools+pyyaml}"
 XPACK_CC_DIR="${XPACK_CC_DIR:?set XPACK_CC_DIR to a dir containing riscv-none-elf-gcc}"
 [ -x "$XPACK_CC_DIR/riscv-none-elf-gcc" ] || { echo "FAIL: $XPACK_CC_DIR/riscv-none-elf-gcc not found or not executable"; exit 1; }
 
-SAMPLE_DIR="${1:-$ZEPHYR_BASE/samples/philosophers}"
+SAMPLE_DIR="$1"
 WORKDIR="${2:-$ROOT/build}"
 mkdir -p "$WORKDIR"
 
@@ -143,9 +153,9 @@ echo "built: $WORKDIR/hss-l2scratch.elf (entry $HSS_ENTRY)"
 # Now the REAL boot image: Zephyr's own ELF, at its own board-file
 # address (0x80000000, no relocation needed - see ../zephyr/README.md),
 # entry point taken from the ELF itself (hss-payload-generator ignores
-# any exec-addr you give it once the payload is a real linked ELF - see
-# ../ZEPHYR_SD_BOOT_INVESTIGATION.md's "NOTICE: ... ignoring
-# >>exec-addr=<<" finding). One owner-hart + 3 secondary-hart entries
+# any exec-addr you give it once the payload is a real linked ELF, and
+# says so with a "NOTICE: ... ignoring >>exec-addr=<<" line). One
+# owner-hart + 3 secondary-hart entries
 # apply skip-opensbi and the same entry point to all 4 U54s.
 cat > "$WORKDIR/zephyr_boot.yaml" <<EOF
 set-name: "FIM-Zephyr-SMP"

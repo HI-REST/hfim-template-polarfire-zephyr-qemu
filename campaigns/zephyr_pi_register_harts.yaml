@@ -1,0 +1,47 @@
+# zephyr_pi_register on each of the four U54s in turn, as one batch:
+#   hfim run campaigns/zephyr_pi_register_harts.yaml --workers 8
+# A GPR flip only affects the hart it lands on, and the U54 stopped at
+# test_thread holds that thread's live arguments, so the harts are not
+# interchangeable. Each entry writes its own results directory.
+
+defaults:
+  benchmark: "zephyr_pi"
+  elf_path: "build/pi/zephyr.elf"
+  firmware_path: "build/pi/hss-l2scratch.elf"
+  sd_image_path: "build/pi/zephyr_sd.img"
+  guest_uart_serial: "results/guest_uart.log"
+  qemu_machine: "microchip-icicle-kit"
+  soc: "microchip-icicle-kit"
+  num_cores: 5
+  target_cluster: 1
+  qemu_memory: "2G"
+  seed: 1234
+  num_injections: 100
+  num_workers: 8
+  injection_mode: "breakpoint"
+  inject_at_symbol: "test_thread"
+  target_types: ["register"]
+  target_registers: ["x1", "x2", "x8", "x10", "x11"]   # ra, sp, s0, a0, a1
+  fault_model: "single_bit_flip"
+  completion_patterns: ["All 16 threads executed"]
+  compare_lines_matching: ["Pi value calculated"]
+  crash_patterns: ["ZEPHYR FATAL ERROR"]
+  timeout: 30
+
+campaigns:
+  - campaign_name: "zephyr_pi_register_u54_1"
+    description: "register SEU, Zephyr SMP pi, U54_1 (hart 1)"
+    target_core: 0
+    output_dir: "results/zephyr_pi_register_u54_1"
+  - campaign_name: "zephyr_pi_register_u54_2"
+    description: "register SEU, Zephyr SMP pi, U54_2 (hart 2)"
+    target_core: 1
+    output_dir: "results/zephyr_pi_register_u54_2"
+  - campaign_name: "zephyr_pi_register_u54_3"
+    description: "register SEU, Zephyr SMP pi, U54_3 (hart 3)"
+    target_core: 2
+    output_dir: "results/zephyr_pi_register_u54_3"
+  - campaign_name: "zephyr_pi_register_u54_4"
+    description: "register SEU, Zephyr SMP pi, U54_4 (hart 4)"
+    target_core: 3
+    output_dir: "results/zephyr_pi_register_u54_4"

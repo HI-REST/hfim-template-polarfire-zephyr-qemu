@@ -7,11 +7,10 @@ description: >-
   Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
   patched HSS off an SD-card GPT image, on QEMU.
 
-# Needs the firmware boot that starts every hart at the firmware ELF's own
-# entry, and the shared golden/campaign QEMU launch (hfim-core commits
-# e59cb47a and 3fdb1fed, after 1.9.0). The second ends a run at the
-# completion line of a sample that never exits (pi, pktqueue).
-core: ">1.9.0,<2"
+# Needs hfim-core 1.10.1: firmware boot at the HSS's own entry, a guest
+# console per QEMU instance, compare_lines_matching and crash_patterns,
+# and a golden that binds the U54 cluster the way each injection does.
+core: ">=1.10.1,<2"
 
 # Not a packaged hfim-sim-qemu: the microchip-icicle-kit machine only
 # exists in the XuanTie fork, and this template also needs
@@ -23,7 +22,7 @@ board: board.yaml
 
 # Firmware and guest are built by tools/build_all.sh, not by hfim-sdk: the
 # HSS needs the xPack riscv-none-elf-gcc and Zephyr its own SDK/west
-# workspace. See README.md "What you need, and why".
+# workspace. See README.md "What you need".
 build: tools/build_all.sh
 
 # Where the bulk of a campaign goes. The small tier stays in git; see

@@ -1,216 +1,161 @@
 # hfim-template-polarfire-u54-zephyr
 
-A real fault-injection campaign against a genuine Zephyr SMP kernel (4
-U54 application cores) running on a PolarFire SoC, booted under QEMU the
-same way real silicon boots it: the E51 runs a patched Microchip HSS,
-which reads a GPT partition table off an SD card and launches whatever
-boot image it finds there - not an embedded payload baked into the HSS
-binary. The fault targets `fork_objs[]`, the `k_mutex` array behind
-Zephyr's `philosophers` SMP demo, corrupted while the demo's live status
-table is actively redrawing across all 4 cores.
+Fault injection into Zephyr running SMP on the four U54 cores of a
+Microchip PolarFire SoC, under QEMU, booted the way the silicon boots:
+the E51 runs Microchip's HSS, which reads a GPT partition table off an SD
+card and starts the Zephyr image it finds there.
 
-**What this proves, concretely:** a real Zephyr kernel, running its own
-scheduler across real SMP hardware threads, can be driven into a genuine
-deadlock (not a crash - QEMU stays alive at 100%+ CPU) by a memory fault
-in application state, injected and observed through the real
-`fim.campaigns.memory_campaign.MemoryCampaign` runner - not a driver
-script standing in for it.
+Campaigns run with the standard HFIM CLI:
 
-This is a genuinely different setup from `hfim-template-polarfire-u54`
-(the other PolarFire template): that one boots via an embedded payload
-linked directly into the HSS binary and injects register faults into a
-bare-metal loop with no OS; this one boots via a real SD-card/GPT image
-(the actual boot path real hardware uses) and injects memory faults into
-a real multi-threaded OS kernel.
+    hfim run campaigns/zephyr_pi_results.yaml --workers 8
 
-Getting there needed 5 changes, each backed by evidence rather than by
-"it booted afterwards": one real QEMU bug (SDMA destination addressing above 4GiB
-in `hw/sd/sdhci.c` - confirmed live via instrumented tracing, see
-`qemu-patch/README.md`), one real bug in Microchip's own published HSS
-driver (`mss_mmc.c` never restoring SD blocklen after an SCR read - line
--by-line confirmed against the current public source), and three things
-QEMU's PolarFire model genuinely doesn't do that real silicon does
-(model memory at the HSS's true L2-scratchpad address, size that
-scratchpad to fit this HSS, and model DDR PHY training - the first and
-last independently confirmed by patches QEMU contributors have sent
-upstream for the same gaps). An earlier version of this work carried 10
-changes; 6 of them existed only because the HSS was moved to a
-convenient DDR address instead of its real one, and each downstream
-collision that caused got patched separately instead of the root cause
-being fixed. See
-`hss/PATCH_NOTES.md` for the full audit (what got removed, and the
-re-boot evidence for each) and `ZEPHYR_SD_BOOT_INVESTIGATION.md` for the
-original investigation this template's fixes came out of.
+`hfim run` takes the golden reference the first time, then classifies
+every injection as masked, sdc, detected, crash or timeout.
 
-## What you need, and why
+The other PolarFire template, `hfim-template-polarfire-u54`, injects into
+a bare-metal loop linked into the HSS itself. This one has a real OS
+between the fault and the result: a scheduler moving threads across four
+cores, shared kernel objects, and a console the program reports on.
 
-| Piece | Where it comes from | Why |
+## What you need
+
+| Piece | Where | Why |
 |---|---|---|
-| QEMU | `github.com/XUANTIE-RV/qemu`, branch `xuantie-qemu-9.0`, **plus** `qemu-patch/fim-qemu-sdhci-sdma64.patch` | Only fork with `microchip-icicle-kit` support; the extra patch fixes an SDHCI DMA addressing bug the SD-card model's 4GiB size requirement exposes (see `qemu-patch/README.md`) |
-| xPack `riscv-none-elf-gcc` 12.x (HSS only) | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | Microchip's HSS build system hardcodes this binary name |
-| Zephyr SDK + a west workspace | `docs.zephyrproject.org/latest/develop/getting_started/` | Standard Zephyr build tooling; verified against SDK 0.16.8 and Zephyr commit `d1978d9a35e` (no Zephyr source patches - only the two config fragments in `zephyr/`) |
-| `gdb-multiarch` | Debian/Ubuntu package | Same GDB proven to work with this SoC's multi-cluster attach in the baremetal template |
+| hfim-core 1.10.1 or later | `hfim update` | firmware boot at the HSS's own entry, per-worker guest console, `compare_lines_matching`, `crash_patterns` |
+| QEMU | `github.com/XUANTIE-RV/qemu`, branch `xuantie-qemu-9.0`, plus `qemu-patch/fim-qemu-sdhci-sdma64.patch` | the `microchip-icicle-kit` machine, and a fix for SDHCI DMA above 4 GiB that the SD card exposes (`qemu-patch/README.md`) |
+| xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
+| Zephyr SDK and a west workspace | `docs.zephyrproject.org` | verified with SDK 0.16.8 and Zephyr `d1978d9a35e`; no Zephyr source changes |
 
-None of this is packaged as an installable `hfim-sim-*` yet - it needs
-either the lab server (already has everything built) or building these
-pieces yourself from the pinned versions above.
+The QEMU is not packaged as an `hfim-sim-*` yet. FIM takes the riscv64
+QEMU and gdb from its toolchain configuration (`fim/configs/toolchains.json`,
+or `toolchains.remote.json` on Linux). If that QEMU is not the patched
+XuanTie build, add `qemu_path:` (and `gdb_path:` if needed) to the
+campaigns.
 
-## Quickstart
+## Build
 
-    export ZEPHYR_BASE=/path/to/zephyr        # west-initialized checkout
-    export ZEPHYR_PYTHON=/path/to/venv/bin/python3   # west+pyelftools+pyyaml
+    export ZEPHYR_BASE=/path/to/zephyr                 # west-initialized
+    export ZEPHYR_PYTHON=/path/to/venv/bin/python3     # west, pyelftools, pyyaml
     export XPACK_CC_DIR=/path/to/xpack-riscv-none-elf-gcc-12.x/bin
     ./tools/build_all.sh
 
-    # edit campaigns/zephyr_philosophers_forkobjs.yaml's qemu_path if your
-    # XuanTie QEMU build (with qemu-patch/ applied) lives elsewhere
+With no arguments it builds the two samples the campaigns use,
+`samples/arch/smp/pi` into `build/pi/` and `samples/arch/smp/pktqueue`
+into `build/pktqueue/`. For each one: Zephyr forced to 4 CPUs
+(`zephyr/smp_4cpu.conf`), the patched HSS linked at L2LIM `0x08000000`,
+the HSS boot image of that Zephyr ELF, and the GPT image the SD card
+boots. `./tools/build_all.sh <sample_dir> <out_dir>` builds any other
+sample the same way.
 
-    python3 tools/run_campaign.py campaigns/zephyr_philosophers_forkobjs.yaml
+## Campaigns
 
-`zephyr_philosophers_forkobjs.yaml` above is the one campaign this
-template has actually run end-to-end. `campaigns/` has 5 other YAMLs
-(other fault targets, another sample) whose target symbols/offsets are
-confirmed against real built ELFs (see "What's actually in each
-directory" below for the exact addresses) but haven't been run as full
-campaigns yet.
+Both samples end by themselves and print their result, so each run is
+compared line by line with the golden. QEMU runs the four U54s in
+parallel threads, so runs are not bit-exact reproducible (FIM warns about
+this on every multicore campaign); the result lines are, which is what
+the classification relies on.
 
-`tools/build_all.sh` builds, in order: the Zephyr `philosophers` sample
-(forced to 4 cores, no SRAM relocation - it boots at its own board-file
-address), the FIM-patched HSS (now running from L2LIM, `0x08000000`,
-not DDR), the real Zephyr boot image via `hss-payload-generator`, and
-the final GPT disk image QEMU's sd-card model boots from. Expect a real
-build (Zephyr + HSS from source) to take several minutes; each campaign
-run's own boot is several real seconds (SDHCI DMA under QEMU is not
-fast), which is why `injection_mode: breakpoint` (not `icount`) is used
-- see the config's own comments.
+`pi`: 16 threads compute 240 digits of pi across the 4 cores, and main
+prints each thread's digits.
 
-**Verified 2026-09-19** with the current 5-change set, on the lab
-server, by launching QEMU by hand (FIM itself pinned every hart to
-`0x80000000` until hfim-core commit `e59cb47a`); on 2026-09-30 the same
-boot ran through FIM for the first time, a fresh `tools/build_all.sh`
-plus a 1-injection `tools/run_campaign.py` smoke run: HSS boots off the GPT image
-from L2LIM, all 4 U54s reach
-`u54 State Change: [Running] [Running] [Running] [Running]`, Zephyr's
-own console (a separate UART from the HSS's) shows the philosophers
-table redrawing live. Three of the kept changes were confirmed by
-reverting each alone and re-booting; the other two from source (see
-`hss/PATCH_NOTES.md`). A manual reproduction of the fault this template
-automates (corrupting `fork_objs[]` mid-run via GDB) froze the table
-permanently while QEMU stayed alive at 100%+ CPU for 18+ more real
-seconds - see `ZEPHYR_SD_BOOT_INVESTIGATION.md`'s captured logs from the
-original investigation.
+| Campaign | Target | Injected at |
+|---|---|---|
+| `zephyr_pi_results` | `th_buffer`, the 16 results | `main+0x9a`, after every thread has finished and before main prints |
+| `zephyr_pi_counter` | `th_counter` | first entry of `test_thread` |
+| `zephyr_pi_threads` | `tthread`, the thread objects | first entry of `test_thread` |
+| `zephyr_pi_buffer` | `th_buffer` | first entry of `test_thread`, before it is written |
+| `zephyr_pi_register` | ra, sp, s0, a0, a1 of U54_1 | first entry of `test_thread` |
+| `zephyr_pi_register_harts` | the same, on each U54 in turn (batch) | first entry of `test_thread` |
 
-## What's actually in each directory
+`pktqueue`: 2 queues of 5000 packet headers processed by 5 threads each,
+with a CRC per header. The sample checks itself and prints `RESULT: FAIL`
+when it catches a problem, which is the `detected` class.
 
-- `zephyr/` - the one Zephyr-side config fragment (`smp_4cpu.conf`) and
-  why it's needed. No Zephyr source patches, no devicetree overlay -
-  Zephyr boots at its own board-file address unmodified. See
-  `zephyr/README.md`.
-- `hss/` - the one FIM patch against Microchip's own HSS
-  (`fim-qemu-boot-minimal.patch` - 4 changes in 6 hunks across 5 files;
-  the linker-script change is duplicated for the `-es` board variant),
-  the known-good `hss.config`, and `build-hss.sh`. See
-  `hss/PATCH_NOTES.md` for the full audit trail, including the 6 changes
-  an earlier version of this template carried that turned out to be
-  unnecessary once the HSS moved to its correct memory region.
-- `qemu-patch/` - the one QEMU source fix this template needs beyond the
-  XuanTie fork (`fim-qemu-sdhci-sdma64.patch`), applied to the QEMU
-  checkout itself, not to the HSS. See `qemu-patch/README.md`.
-- `tools/build_all.sh` - builds Zephyr, the HSS, the boot image, and the
-  final GPT disk image end to end.
-- `tools/make_gpt_image.py` - builds a GPT-partitioned raw disk image
-  holding an HSS boot image, sized and typed the way QEMU's sd-card
-  model and this HSS's `GPT_FindBootSectorIndex()` both require. See its
-  own header comment for the size/addressing-mode reasoning.
-- `tools/run_campaign.py` - drives `MemoryCampaign` or `RegisterCampaign`
-  (chosen from the YAML's `target_types`) and classifies each result
-  from its own archived Zephyr console (see the script's own docstring
-  and `campaigns/zephyr_philosophers_forkobjs.yaml`'s `hooks.injection_end`
-  for how per-injection console capture works - these samples have no
-  `fim_exit()`/completion marker for the base runner's usual
-  UART-pattern path to use). Accepts `--target-core`/`--target-cluster`/
-  `--output-dir` overrides on top of the YAML's own values - what
-  `tools/run_hart_sweep.py` below uses to sweep the same config across
-  every hart without editing the file.
-- `tools/run_hart_sweep.py` - runs one config against all 4 U54 harts
-  (`target_core` 0-3) instead of the single hart every shipped config
-  pins, writing one `outcomes.csv` per hart plus a combined
-  `summary.csv`. Read its own docstring before trusting the result as "4
-  independent samples": that's only true for a register campaign (a GPR
-  genuinely lives on one hart); a memory campaign targeting Zephyr's
-  shared coherent DDR (`fork_objs`, `_kernel`, etc.) lands in the same
-  physical location regardless of which hart's GDB context wrote it -
-  the script prints which case your config is in before running.
-- `tools/run_validation_suite.sh` - runs every QEMU campaign type below
-  sequentially. Override with `NUM_INJECTIONS` / `TIMEOUT`.
-- `campaigns/TEMPLATE.yaml.example` - a filled-in-blank starting point for
-  a new campaign against a different Zephyr sample or fault target, with
-  every field's provenance commented (which ones are fixed by the
-  board/boot path vs. which ones you must confirm against your own
-  built ELF, and how). Copy it rather than copying one of the working
-  configs below and hoping you caught every sample-specific value.
-- `campaigns/` - campaign YAMLs. Addresses below were read with
-  `pyelftools` from the ELF `tools/build_all.sh` produced on 2026-09-30
-  (Zephyr at `0x80000000`); a different Zephyr commit or toolchain can
-  move them. `target_variable` / `inject_at_symbol` are resolved by name
-  at run time and fail loudly if missing; `inject_at_offset` is the one
-  value that can go silently wrong, so re-disassemble after any rebuild
-  that changes the toolchain.
-  - `zephyr_philosophers_forkobjs.yaml` - memory SEU into `fork_objs[]`
-    (`0x80005ae0`, 192 bytes; `philosopher` `0x8000035c`, 268 bytes).
-    Run end to end through `MemoryCampaign` on 2026-09-30 (1 injection:
-    bit 14 at `0x80005b50` flipped, console kept advancing, classified
-    masked). The deadlock this config targets was reproduced by hand over
-    GDB earlier; a campaign large enough to show it statistically has
-    not been run yet.
-  - `zephyr_philosophers_forkobjs_stuck0.yaml` / `_stuck1.yaml` - same
-    target, stuck-at-0 / stuck-at-1 instead of bit-flip. Not run.
-  - `zephyr_philosophers_kernel.yaml` - memory SEU into Zephyr's global
-    `_kernel` struct (`0x800062c0`, 248 bytes). Not run.
-  - `zephyr_philosophers_register.yaml` - GPR SEU in `philosopher()` at
-    `inject_at_offset: 0x76`: re-disassembled on the current build, it is
-    still the jump target closing the `while(1)` body (`j 800003d2` from
-    `0x80000454`), with `s3`/`x19` and `s4`/`x20` (the two fork pointers)
-    loaded earlier in the function; `s2`/`x18` is my_id. Not run.
-  - `zephyr_synchronization_sems.yaml` - second sample
-    (`samples/synchronization`), memory SEU into `thread_a_sem`. Needs its
-    own `build/sync/` (not built by default, see
-    `tools/run_validation_suite.sh`'s skip-if-missing guard); its
-    addresses have not been read from a current build. Not run.
-- `ZEPHYR_SD_BOOT_INVESTIGATION.md` - the full bug-by-bug investigation
-  this template's fixes came out of, including raw boot logs and the
-  exact QMP/GDB evidence that found each root cause.
+| Campaign | Target | Injected at |
+|---|---|---|
+| `zephyr_pktqueue_headers` | the headers | first entry of `test_thread` |
+| `zephyr_pktqueue_queues` | the `sender` queues | first entry of `test_thread` |
+| `zephyr_pktqueue_mutex` | `sender_queue_mtx` | first entry of `test_thread` |
+| `zephyr_pktqueue_register` | GPRs of U54_1 | first entry of `test_thread` |
 
-## Extending to a different Zephyr sample or fault target
+`main+0x9a` is an offset into the built ELF. Disassemble `main` again
+after any rebuild with a different toolchain: it has to be the
+`sys_clock_cycle_get_32` call right after `while (th_counter)`.
 
-`tools/build_all.sh` takes a sample directory as its first argument
-(defaults to `philosophers`); the same config fragment in `zephyr/`
-applies to any sample built against `mpfs_icicle/polarfire/smp` - none
-of the fixes in `hss/`/`qemu-patch/` are philosophers-specific (see
-`hss/PATCH_NOTES.md`'s "Confirmed across more than one sample" section:
-`hello_world` (494KB) and `synchronization` (529KB) both boot clean
-against the same 4-change HSS, unmodified at `0x80000000`).
+### What they give (2026-10-02, 100 injections each, `--workers 24`)
 
-Copy `campaigns/TEMPLATE.yaml.example` to start a new campaign - it
-comments every field with whether it's fixed by the board/boot path (no
-change needed) or must be confirmed against your own build (and how).
-The two things worth being deliberate about, not just copy-pasting:
+| Campaign | masked | sdc | detected | crash | timeout |
+|---|---|---|---|---|---|
+| `zephyr_pi_results` | | 100 | | | |
+| `zephyr_pi_counter` | | | | | 100 |
+| `zephyr_pi_threads` | 100 | | | | |
+| `zephyr_pi_buffer` | 100 | | | | |
+| `zephyr_pi_register` | 30 | 7 | | 39 | 24 |
+| `zephyr_pktqueue_headers` | | | 100 | | |
+| `zephyr_pktqueue_queues` | 54 | | 8 | | 38 |
+| `zephyr_pktqueue_mutex` | 38 | | 5 | | 53 |
+| `zephyr_pktqueue_register` | 65 | | | | 35 |
 
-- **`target_variable`/`inject_at_symbol`** must name real symbols in
-  YOUR built ELF, confirmed the same way this template's own configs
-  were (pyelftools or `riscv-none-elf-nm` against the actual `.elf` -
-  never assumed from reading Zephyr source, which doesn't tell you what
-  survived compilation at what address/size). `inject_at_symbol` should
-  be reached only after boot has genuinely completed - the same
-  well-after-`[Running]x4` reasoning `philosopher` uses here.
-- **`console_marker`** is required, not guessed (`run_campaign.py`
-  refuses to run without one) - see that script's `console_marker_for`
-  for why a wrong guess would silently misclassify every injection as a
-  hang instead of erroring.
+`zephyr_pi_register_harts`, the same register campaign on each U54:
 
-For which U54 hart the injection lands on: every shipped config pins
-`target_core: 0`, but that's not a limitation - `tools/run_hart_sweep.py`
-runs the same config against all 4 without editing the YAML. See that
-script's docstring for when sweeping harts actually samples 4 different
-fault sites (register campaigns) versus reruns the same shared-memory
-site from a different GDB binding (memory campaigns).
+| Hart | masked | sdc | crash | timeout |
+|---|---|---|---|---|
+| U54_1 | 30 | 7 | 39 | 24 |
+| U54_2 | 73 | | 19 | 8 |
+| U54_3 | 76 | 1 | 12 | 10 |
+| U54_4 | 71 | | 18 | 11 |
+
+U54_1 is the hart stopped at `test_thread`, holding that thread's live
+arguments and return address; the other three are somewhere in their
+own work when the flip lands, so most of their flips are masked.
+
+`pktqueue_mutex` also had 4 infrastructure failures (boots that never
+reached the breakpoint), left out of the counts.
+
+The single-class memory rows follow from where they inject, not from a
+fault in the setup:
+
+- `pi_counter` always times out. The workers are cooperative threads
+  with a higher priority than main, so all 16 decrements happen before
+  main looks at the counter; any value other than 16 never reaches 0.
+- `pi_threads` and `pi_buffer` are always masked: at that point the
+  flipped bytes are rewritten before anything reads them.
+- `pi_results` is always sdc: every byte of the buffers is about to be
+  printed.
+
+All memory campaigns inject at one fixed point, so they measure that
+point. Rates for the whole run need the injection spread over time.
+
+## Layout
+
+- `campaigns/`: the campaigns above, and `TEMPLATE.yaml.example` for a
+  new sample.
+- `tools/build_all.sh`: Zephyr, HSS, boot image and SD image.
+- `tools/make_gpt_image.py`: the GPT image, sized and typed the way the
+  QEMU SD model and the HSS's `GPT_FindBootSectorIndex()` need it.
+- `hss/`: one patch against Microchip's HSS, the known-good `hss.config`
+  and `build-hss.sh`. `hss/PATCH_NOTES.md` explains each change.
+- `qemu-patch/`: the SDHCI fix for the QEMU checkout.
+- `zephyr/`: `smp_4cpu.conf`, which keeps 4 CPUs when a sample's own
+  `prj.conf` asks for fewer, and why Zephyr's console is MMUART1.
+- `board.yaml`: the memory map, from the PolarFire SoC TRM.
+
+## The five changes
+
+The HSS runs from L2LIM at `0x08000000` because QEMU does not model the
+L2 scratchpad at `0x0A000000` where it runs on silicon. Getting from
+there to a Zephyr boot took five changes, each in `hss/PATCH_NOTES.md`
+or `qemu-patch/README.md`:
+
+1. QEMU: SDHCI SDMA used only the low 32 bits of the destination.
+2. HSS: `l2zerodevice` placed in L2LIM (both linker scripts).
+3. HSS: the L2 scratchpad size assertion, for the L2LIM size.
+4. HSS: `EVENT_DDR_TRAINED` raised directly, since QEMU has no DDR PHY.
+5. HSS: `mss_mmc.c` restores the block length after reading the SCR.
+
+## A new sample
+
+Copy `campaigns/TEMPLATE.yaml.example`. The sample has to end by itself
+and print a line it always prints (`completion_patterns`) and lines that
+carry its result (`compare_lines_matching`). Check every symbol and
+offset against the built ELF, not the source.

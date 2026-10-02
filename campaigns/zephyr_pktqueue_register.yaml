@@ -14,9 +14,6 @@ firmware_path: "build/pktqueue/hss-l2scratch.elf"
 sd_image_path: "build/pktqueue/zephyr_sd.img"
 guest_uart_serial: "results/guest_uart.log"
 
-qemu_path: "~/xuantie/qemu/build/qemu-system-riscv64"
-gdb_path: "/usr/bin/gdb-multiarch"
-
 qemu_machine: "microchip-icicle-kit"
 soc: "microchip-icicle-kit"
 num_cores: 5
@@ -26,7 +23,7 @@ qemu_memory: "2G"
 
 seed: 1234
 num_injections: 20
-num_workers: 1
+num_workers: 8
 
 injection_mode: "breakpoint"
 inject_at_symbol: "test_thread"
@@ -45,18 +42,18 @@ bit_width: 64
 
 # The program ends by itself: FIM stops the run when one of these appears
 # on Zephyr's console (guest_uart_serial) instead of waiting out the
-# timeout. A run that never prints one is a hang.
+# timeout. A run that never prints one ends as a timeout.
 completion_patterns: ["Application ran successfully", "Application failed"]
 # The sample checks itself (CRC per header, counts per receiver queue)
 # and prints RESULT: FAIL when it catches a problem: that is "detected".
-detected_patterns: ["RESULT: FAIL"]
+detection_string: "RESULT: FAIL"
 
-# Result lines compared against the fault-free calibration's
-# (tools/run_calibration.py): same lines -> masked, different -> sdc.
-console_marker: "RESULT:"
+# The golden run (hfim golden, taken automatically by hfim run) records the
+# console; only these lines are compared with it, since boot logs and the
+# timing line differ on every run. Same lines -> masked, different -> sdc.
+compare_lines_matching: ["RESULT:"]
+# Zephyr prints this and halts the CPU on an unhandled exception.
+crash_patterns: ["ZEPHYR FATAL ERROR"]
 
 timeout: 30
 output_dir: "results/zephyr_pktqueue_register"
-
-hooks:
-  injection_end: "cp results/guest_uart.log {injection_outdir}/uart1_console.log"
