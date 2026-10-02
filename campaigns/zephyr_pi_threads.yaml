@@ -1,17 +1,14 @@
-# `samples/arch/smp/pi`: 16 threads each compute 240 digits of pi, spread
-# over the 4 U54 cores; main prints every thread's digits. Injected at the
-# first entry of the worker, test_thread.
+# zephyr_pi: see benchmarks/zephyr_pi/src/main.c.
 #
-# Target: the 16 k_thread objects the kernel schedules across cores: corrupting
-# them hits the SMP scheduler itself.
+# Target: tthread, the kernel's k_thread objects for the 16 workers.
 
 campaign_name: "zephyr_pi_threads"
-description: "memory SEU, Zephyr SMP pi (threads), SD/GPT boot"
+description: "memory SEU into the 16 thread objects, Zephyr SMP pi"
 
 benchmark: "zephyr_pi"
-elf_path: "build/pi/zephyr.elf"
-firmware_path: "build/pi/hss-l2scratch.elf"
-sd_image_path: "build/pi/zephyr_sd.img"
+elf_path: "build/zephyr_pi/zephyr.elf"
+firmware_path: "build/zephyr_pi/hss-l2scratch.elf"
+sd_image_path: "build/zephyr_pi/zephyr_sd.img"
 guest_uart_serial: "results/guest_uart.log"
 
 qemu_machine: "microchip-icicle-kit"
@@ -22,11 +19,13 @@ target_core: 0
 qemu_memory: "2G"
 
 seed: 1234
-num_injections: 20
+num_injections: 100
 num_workers: 8
 
+# Each injection stops at a point drawn from the golden's [fim_init,
+# fim_exit) window: an instruction weighted by how often it ran, on any of
+# the four U54s, and a random one of its executions.
 injection_mode: "breakpoint"
-inject_at_symbol: "test_thread"
 
 target_types:
   - "memory"
@@ -35,16 +34,8 @@ memory_access_size: 8
 
 fault_model: "single_bit_flip"
 
-# The program ends by itself: FIM stops the run when one of these appears
-# on Zephyr's console (guest_uart_serial) instead of waiting out the
-# timeout. A run that never prints one ends as a timeout.
-completion_patterns: ["All 16 threads executed"]
-
-# The golden run (hfim golden, taken automatically by hfim run) records the
-# console; only these lines are compared with it, since boot logs and the
-# timing line differ on every run. Same lines -> masked, different -> sdc.
-compare_lines_matching: ["Pi value calculated"]
-# Zephyr prints this and halts the CPU on an unhandled exception.
+# The run ends at fim_exit; the observables in benchmarks/zephyr_pi/fim.yaml
+# are compared with the golden there.
 crash_patterns: ["ZEPHYR FATAL ERROR"]
 
 timeout: 30

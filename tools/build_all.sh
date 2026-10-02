@@ -19,20 +19,20 @@
 #     XPACK_CC_DIR=<dir with riscv-none-elf-gcc> \
 #     ./build_all.sh [SAMPLE_DIR] [WORKDIR]
 #
-# With no arguments it builds the two samples the campaigns in
-# ../campaigns/ run, into the directories they name:
-#   samples/arch/smp/pi        -> build/pi/
-#   samples/arch/smp/pktqueue  -> build/pktqueue/
+# With no arguments it builds this template's benchmarks, each into the
+# directory its campaigns name:
+#   benchmarks/zephyr_pi        -> build/zephyr_pi/
+#   benchmarks/zephyr_pktqueue  -> build/zephyr_pktqueue/
 # Pass SAMPLE_DIR (and optionally WORKDIR) to build any other Zephyr
-# sample/application against the same config fragment in ../zephyr/.
+# application against the same config fragment in ../zephyr/.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 
 if [ $# -eq 0 ]; then
     : "${ZEPHYR_BASE:?set ZEPHYR_BASE to a west-initialized zephyr checkout}"
-    for sample in pi pktqueue; do
-        "$0" "$ZEPHYR_BASE/samples/arch/smp/$sample" "$ROOT/build/$sample"
+    for bench in zephyr_pi zephyr_pktqueue; do
+        "$0" "$ROOT/benchmarks/$bench" "$ROOT/build/$bench"
     done
     exit 0
 fi
@@ -93,6 +93,11 @@ fi
 echo "built: $GEN_DIR/hss-payload-generator"
 
 echo "=== 4/5: embed a dummy payload, relink the HSS, build the real boot image ==="
+# The relink also tries hss-envm-wrapper.elf, the image for the eNVM, and
+# prints "region 'envm' overflowed" / "collect2: error": that image does
+# not fit the 128 KiB eNVM with this HSS. It is not used here (QEMU starts
+# hss-l2scratch.elf directly, see ../hss/PATCH_NOTES.md), and the check
+# below fails the build if hss-l2scratch.elf itself is missing.
 # The HSS build system needs SOME payload.o to link against
 # (hss-l2scratch.elf itself never runs this payload for the SD/GPT boot
 # path - HSS finds Zephyr's real boot image on the SD card first, see

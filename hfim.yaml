@@ -7,9 +7,10 @@ description: >-
   Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
   patched HSS off an SD-card GPT image, on QEMU.
 
-# Needs hfim-core 1.10.1: firmware boot at the HSS's own entry, a guest
-# console per QEMU instance, compare_lines_matching and crash_patterns,
-# and a golden that binds the U54 cluster the way each injection does.
+# Needs hfim-core 1.10.1: firmware boot at the HSS's own entry, a run
+# that ends at fim_exit on a machine with no exit device, a guest console
+# per QEMU instance, and a large hit instance counted by the icount plugin
+# (hfim-sim-qemu's plugins/icount_breakpoint.c, built against this QEMU).
 core: ">=1.10.1,<2"
 
 # Not a packaged hfim-sim-qemu: the microchip-icicle-kit machine only

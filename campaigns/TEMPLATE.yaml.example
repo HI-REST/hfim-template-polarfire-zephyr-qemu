@@ -1,24 +1,25 @@
-# A campaign against another Zephyr sample. Copy this file, fill in every
-# <FILL> and check every symbol and offset against your built ELF
-# (riscv64-unknown-elf-nm / objdump), never against the source alone.
+# A campaign against another benchmark. Copy this file and fill in every
+# <FILL>.
 #
-# Build the sample first:
-#   tools/build_all.sh $ZEPHYR_BASE/samples/<your_sample> build/<your_sample>
-# then run it like any other campaign:
+# The benchmark is a Zephyr app under benchmarks/<name>/ that follows the
+# hfim contract (see benchmarks/zephyr_pi): fim_init() where the measured
+# work starts, fim_exit(code) where it ends (1 = its own check caught a
+# fault), and a fim.yaml naming its observable_outputs. Build it with
+#   tools/build_all.sh benchmarks/<name> build/<name>
+# and run the campaign with
 #   hfim run campaigns/<this file> --workers 8
-# hfim run takes the golden itself the first time.
+# hfim run takes the golden the first time.
 
 campaign_name: "<FILL: unique, names the results/ subdirectory>"
 description: "<FILL: one line, what fault on what target>"
 
-benchmark: "<FILL: e.g. zephyr_your_sample; names golden/<benchmark>/>"
+benchmark: "<FILL: the benchmarks/ directory name>"
 # Symbols only: the SD image below is what boots.
-elf_path: "build/<your_sample>/zephyr.elf"
-firmware_path: "build/<your_sample>/hss-l2scratch.elf"
-sd_image_path: "build/<your_sample>/zephyr_sd.img"
+elf_path: "build/<FILL>/zephyr.elf"
+firmware_path: "build/<FILL>/hss-l2scratch.elf"
+sd_image_path: "build/<FILL>/zephyr_sd.img"
 # Zephyr's console is MMUART1, a different UART from the HSS's. Each QEMU
-# writes its own copy (the name gets the process and gdb port appended),
-# so parallel workers never share it.
+# writes its own copy, so parallel workers never share it.
 guest_uart_serial: "results/guest_uart.log"
 
 # QEMU and gdb come from this machine's toolchain configuration for
@@ -35,14 +36,15 @@ seed: 1234
 num_injections: 100
 num_workers: 8
 
-# Breakpoint, not icount: QEMU SMP is not instruction-count reproducible.
+# Each injection stops at a point drawn from the golden's [fim_init,
+# fim_exit) window: an instruction weighted by how often it ran, on any
+# U54, and a random one of its executions. QEMU SMP is not instruction-
+# count reproducible, so this is breakpoint mode, not icount.
 injection_mode: "breakpoint"
-inject_at_symbol: "<FILL: a function the sample reaches once its work is set up>"
-# inject_at_offset: 0x0     # bytes into that symbol, to stop at a later point
 
 target_types:
   - "<FILL: memory or register>"
-# memory: a global/static the sample really uses (check its size in the ELF)
+# memory: a global/static the benchmark uses (check its size in the ELF)
 target_variable: "<FILL>"
 memory_access_size: 8
 # register: list the GPRs instead, e.g. ["x1", "x2", "x8", "x10", "x11"]
@@ -50,13 +52,7 @@ memory_access_size: 8
 
 fault_model: "single_bit_flip"
 
-# The sample has to end by itself, with a line it always prints:
-completion_patterns: ["<FILL>"]
-# Only these lines are compared with the golden (boot logs and timings
-# differ on every run): same lines -> masked, different -> sdc.
-compare_lines_matching: ["<FILL: a substring of every result line>"]
-# If the sample checks its own results, what it prints on failure:
-# detection_string: "<FILL>"
+# Zephyr prints this and halts the CPU on an unhandled exception.
 crash_patterns: ["ZEPHYR FATAL ERROR"]
 
 timeout: 30

@@ -1,17 +1,14 @@
-# `samples/arch/smp/pktqueue`: 2 queues of 5000 packet headers, each
-# processed by 5 threads over the 4 U54 cores, with CRC validation.
-# Injected at the first entry of the per-packet worker, test_thread.
+# zephyr_pktqueue: see benchmarks/zephyr_pktqueue/src/main.c.
 #
-# Target: GPRs live at test_thread entry: ra, sp, s0 and the first two
-# arguments.
+# Target: GPRs of U54_1 (target_core 0), whatever it runs at that moment.
 
 campaign_name: "zephyr_pktqueue_register"
-description: "register SEU, Zephyr SMP pktqueue (register), SD/GPT boot"
+description: "register SEU on U54_1, Zephyr SMP pktqueue"
 
 benchmark: "zephyr_pktqueue"
-elf_path: "build/pktqueue/zephyr.elf"
-firmware_path: "build/pktqueue/hss-l2scratch.elf"
-sd_image_path: "build/pktqueue/zephyr_sd.img"
+elf_path: "build/zephyr_pktqueue/zephyr.elf"
+firmware_path: "build/zephyr_pktqueue/hss-l2scratch.elf"
+sd_image_path: "build/zephyr_pktqueue/zephyr_sd.img"
 guest_uart_serial: "results/guest_uart.log"
 
 qemu_machine: "microchip-icicle-kit"
@@ -22,37 +19,22 @@ target_core: 0
 qemu_memory: "2G"
 
 seed: 1234
-num_injections: 20
+num_injections: 100
 num_workers: 8
 
+# Each injection stops at a point drawn from the golden's [fim_init,
+# fim_exit) window: an instruction weighted by how often it ran, on any of
+# the four U54s, and a random one of its executions.
 injection_mode: "breakpoint"
-inject_at_symbol: "test_thread"
 
 target_types:
   - "register"
-target_registers:
-  - "x1"    # ra
-  - "x2"    # sp
-  - "x8"    # s0
-  - "x10"   # a0
-  - "x11"   # a1
+target_registers: ["x1", "x2", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15"]
 
 fault_model: "single_bit_flip"
-bit_width: 64
 
-# The program ends by itself: FIM stops the run when one of these appears
-# on Zephyr's console (guest_uart_serial) instead of waiting out the
-# timeout. A run that never prints one ends as a timeout.
-completion_patterns: ["Application ran successfully", "Application failed"]
-# The sample checks itself (CRC per header, counts per receiver queue)
-# and prints RESULT: FAIL when it catches a problem: that is "detected".
-detection_string: "RESULT: FAIL"
-
-# The golden run (hfim golden, taken automatically by hfim run) records the
-# console; only these lines are compared with it, since boot logs and the
-# timing line differ on every run. Same lines -> masked, different -> sdc.
-compare_lines_matching: ["RESULT:"]
-# Zephyr prints this and halts the CPU on an unhandled exception.
+# The run ends at fim_exit; the observables in benchmarks/zephyr_pktqueue/fim.yaml
+# are compared with the golden there.
 crash_patterns: ["ZEPHYR FATAL ERROR"]
 
 timeout: 30

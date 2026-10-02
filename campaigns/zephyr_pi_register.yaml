@@ -1,18 +1,15 @@
-# `samples/arch/smp/pi`: 16 threads each compute 240 digits of pi, spread
-# over the 4 U54 cores; main prints every thread's digits. Injected at the
-# first entry of the worker, test_thread.
+# zephyr_pi: see benchmarks/zephyr_pi/src/main.c.
 #
-# Target: GPRs live at test_thread entry: a0 = the shared counter, a1 = this
-# thread's result buffer, ra, sp and s0. Pointer flips should give
-# crashes, hangs or results written to the wrong place.
+# Target: GPRs of U54_1 (target_core 0), whatever it runs at that moment.
+# zephyr_pi_register_harts.yaml runs the same on every U54.
 
 campaign_name: "zephyr_pi_register"
-description: "register SEU, Zephyr SMP pi (register), SD/GPT boot"
+description: "register SEU on U54_1, Zephyr SMP pi"
 
 benchmark: "zephyr_pi"
-elf_path: "build/pi/zephyr.elf"
-firmware_path: "build/pi/hss-l2scratch.elf"
-sd_image_path: "build/pi/zephyr_sd.img"
+elf_path: "build/zephyr_pi/zephyr.elf"
+firmware_path: "build/zephyr_pi/hss-l2scratch.elf"
+sd_image_path: "build/zephyr_pi/zephyr_sd.img"
 guest_uart_serial: "results/guest_uart.log"
 
 qemu_machine: "microchip-icicle-kit"
@@ -23,34 +20,22 @@ target_core: 0
 qemu_memory: "2G"
 
 seed: 1234
-num_injections: 20
+num_injections: 100
 num_workers: 8
 
+# Each injection stops at a point drawn from the golden's [fim_init,
+# fim_exit) window: an instruction weighted by how often it ran, on any of
+# the four U54s, and a random one of its executions.
 injection_mode: "breakpoint"
-inject_at_symbol: "test_thread"
 
 target_types:
   - "register"
-target_registers:
-  - "x1"    # ra
-  - "x2"    # sp
-  - "x8"    # s0
-  - "x10"   # a0
-  - "x11"   # a1
+target_registers: ["x1", "x2", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15"]
 
 fault_model: "single_bit_flip"
-bit_width: 64
 
-# The program ends by itself: FIM stops the run when one of these appears
-# on Zephyr's console (guest_uart_serial) instead of waiting out the
-# timeout. A run that never prints one ends as a timeout.
-completion_patterns: ["All 16 threads executed"]
-
-# The golden run (hfim golden, taken automatically by hfim run) records the
-# console; only these lines are compared with it, since boot logs and the
-# timing line differ on every run. Same lines -> masked, different -> sdc.
-compare_lines_matching: ["Pi value calculated"]
-# Zephyr prints this and halts the CPU on an unhandled exception.
+# The run ends at fim_exit; the observables in benchmarks/zephyr_pi/fim.yaml
+# are compared with the golden there.
 crash_patterns: ["ZEPHYR FATAL ERROR"]
 
 timeout: 30
