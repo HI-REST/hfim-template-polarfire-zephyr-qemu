@@ -1,4 +1,4 @@
-# hfim-template-polarfire-u54-zephyr
+# hfim-template-polarfire-zephyr
 
 Fault injection into Zephyr running SMP on the four U54 cores of a
 Microchip PolarFire SoC, under QEMU, booted the way the silicon boots:
@@ -21,7 +21,7 @@ cores and shared kernel objects.
 
 | Piece | Where | Why |
 |---|---|---|
-| hfim-core 1.10.1 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
+| hfim-core 1.11.0 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
 | QEMU | `github.com/XUANTIE-RV/qemu`, branch `xuantie-qemu-9.0`, plus `qemu-patch/fim-qemu-sdhci-sdma64.patch` | the `microchip-icicle-kit` machine, and a fix for SDHCI DMA above 4 GiB that the SD card exposes (`qemu-patch/README.md`) |
 | hfim-sim-qemu's icount plugin (`plugins/icount_breakpoint.c`) | built against that QEMU, in its `plugins/` directory | the golden's window histogram, and counting a large hit instance inside QEMU |
 | xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
