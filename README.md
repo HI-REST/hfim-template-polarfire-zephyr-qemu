@@ -27,11 +27,12 @@ cores and shared kernel objects.
 | xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
 | Zephyr SDK and a west workspace | `docs.zephyrproject.org` | verified with SDK 0.16.8 and Zephyr `d1978d9a35e`; no Zephyr source changes |
 
-FIM takes the riscv64
-QEMU and gdb from its toolchain configuration (`fim/configs/toolchains.json`,
-or `toolchains.remote.json` on Linux), and the plugin from that QEMU's
-`plugins/` directory. If that QEMU is not the patched build, add
-`qemu_path:` (and `gdb_path:` if needed) to the campaigns.
+The campaigns name no `simulator:`, so FIM takes the riscv64 QEMU and gdb
+from its toolchain configuration (`fim/configs/toolchains.json`, or
+`toolchains.remote.json` on Linux), and the plugin from that QEMU's
+`plugins/` directory. To run on an installed hfim-sim-qemu instead, add
+`simulator: hfim-sim-qemu@9.2.3` to the campaigns; to point at a QEMU
+built by hand, `qemu_path:` (and `gdb_path:` if needed).
 
 Keep `--workers` at or below the host's cores divided by 5: each QEMU runs
 five vCPU threads, and the HSS has timed boot handshakes that fail when
