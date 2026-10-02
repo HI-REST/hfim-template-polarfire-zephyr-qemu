@@ -46,6 +46,9 @@ def main():
     ap.add_argument("-n", "--runs", type=int, default=5)
     ap.add_argument("--duration", type=float, default=None,
                     help="seconds per run (default: the config's timeout)")
+    ap.add_argument("--parallel", action="store_true",
+                    help="run all N at once, to measure under the same host "
+                         "load as a campaign run with -j N")
     args = ap.parse_args()
 
     with open(args.config) as fh:
@@ -59,9 +62,7 @@ def main():
     out_dir = os.path.join("results", "calibration", cfg["benchmark"])
     os.makedirs(out_dir, exist_ok=True)
 
-    counts = []
-    references = []
-    for i in range(1, args.runs + 1):
+    def launch(i):
         console = os.path.join(out_dir, f"run_{i:02d}_uart1.log")
         run_cfg = dict(cfg, guest_uart_serial=console)
         qemu = QEMUController(
@@ -72,17 +73,33 @@ def main():
             **qemu_kwargs_from_config(run_cfg, "virt", "rv64"),
         )
         qemu.start()
+        qemu.resume_vm()
+        return console, qemu, time.monotonic() + duration
+
+    batches = [list(range(1, args.runs + 1))] if args.parallel else \
+        [[i] for i in range(1, args.runs + 1)]
+    counts = []
+    references = []
+    for batch in batches:
+        running = []
         try:
-            qemu.resume_vm()
-            time.sleep(duration)
+            for i in batch:
+                running.append(launch(i))
+            # Each run gets exactly `duration` from its own start, not from
+            # the last launch, or the first ones would run longer.
+            for _, qemu, deadline in running:
+                time.sleep(max(0.0, deadline - time.monotonic()))
+                qemu.stop()
         finally:
-            qemu.stop()
-        with open(console, "rb") as fh:
-            text = fh.read().decode("utf-8", errors="replace")
-        n = text.count(marker)
-        counts.append(n)
-        references.append(result_lines(text, marker))
-        print(f"run {i}/{args.runs}: {n} x {marker!r}", flush=True)
+            for _, qemu, _ in running:
+                qemu.stop()
+        for i, (console, _, _) in zip(batch, running):
+            with open(console, "rb") as fh:
+                text = fh.read().decode("utf-8", errors="replace")
+            n = text.count(marker)
+            counts.append(n)
+            references.append(result_lines(text, marker))
+            print(f"run {i}/{args.runs}: {n} x {marker!r}", flush=True)
 
     mean = statistics.mean(counts)
     summary = {
@@ -90,6 +107,7 @@ def main():
         "benchmark": cfg["benchmark"],
         "console_marker": marker,
         "duration_s": duration,
+        "parallel": len(batches[0]),
         "counts": counts,
         "mean": mean,
         "min": min(counts),
