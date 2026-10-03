@@ -19,12 +19,31 @@ board:
 # the same numbering (e-cluster hartid-base 0, u-cluster hartid-base 1).
 cpu:
   cores: 5
+  # Two clusters, E51 (e-cluster) and U54 (u-cluster): two gdb inferiors.
+  # hfim-core binds the targeted one and resumes both on every continue.
+  clusters: 2
   harts:
     - {hart: 0, core: "E51", role: "monitor, runs the HSS"}
     - {hart: 1, core: "U54_1", role: "application"}
     - {hart: 2, core: "U54_2", role: "application"}
     - {hart: 3, core: "U54_3", role: "application"}
     - {hart: 4, core: "U54_4", role: "application"}
+
+# How hfim-core runs this board under QEMU (fim/utils/board.py).
+emulation:
+  # The guest clock follows instructions, not the host: the HSS's timed
+  # boot handshakes cannot expire because the host is busy, which they
+  # did under host-clock timing with many QEMUs running (about 4% of boots
+  # with 24 at once), and a run gives the same result however loaded the
+  # host is. 2**1 = 2 ns per instruction, a 500 MHz core; QEMU only allows
+  # powers of two, and the U54s run at a few hundred MHz.
+  timing: icount
+  icount_shift: 1
+  # No sifive_test on this machine: fim_exit only loops, and a run ends at
+  # its breakpoint.
+  exit_device: none
+  # HSS plus SD card boot, under gdb and a loaded host.
+  boot_seconds: 90
 
 memory_map:
   regions:

@@ -21,7 +21,7 @@ cores and shared kernel objects.
 
 | Piece | Where | Why |
 |---|---|---|
-| hfim-core 1.11.2 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
+| hfim-core 1.11.3 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
 | hfim-sim-qemu 9.2.3, built from its commit `190f608` or later | upstream QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`). Building QEMU yourself: apply `qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch` to v9.2.3, or `fim-qemu-sdhci-sdma64.patch` to the XuanTie fork, branch `xuantie-qemu-9.0` |
 | hfim-sim-qemu's icount plugin (`plugins/icount_breakpoint.c`) | built against that QEMU, in its `plugins/` directory | the golden's window histogram, and counting a large hit instance inside QEMU |
 | xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
@@ -34,10 +34,15 @@ from its toolchain configuration (`fim/configs/toolchains.json`, or
 `simulator: hfim-sim-qemu@9.2.3` to the campaigns; to point at a QEMU
 built by hand, `qemu_path:` (and `gdb_path:` if needed).
 
-Keep `--workers` at or below the host's cores divided by 5: each QEMU runs
-five vCPU threads, and the HSS has timed boot handshakes that fail when
-its threads are starved (24 QEMUs on 64 cores left 5 of 48 boots stuck in
-the HSS; 4 at a time, none).
+`board.yaml` declares how hfim-core runs this board (`emulation:` and
+`cpu.clusters`, read by hfim-core 1.11.3 or later): two gdb clusters, no
+exit device, and `timing: icount`, so the guest clock follows the
+instructions executed instead of the host clock. That keeps the HSS's
+timed boot handshakes from expiring on a busy host (with host-clock timing
+about 4% of boots hung with 24 QEMUs running at once; with icount, none of
+120 with 60 at once), makes a run's result independent of host load, and
+puts each QEMU on one host thread, so `--workers` can go up to about the
+host's core count.
 
 ## Build
 

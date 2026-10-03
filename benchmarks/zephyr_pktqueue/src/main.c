@@ -6,7 +6,8 @@
  * Zephyr's samples/arch/smp/pktqueue as an hfim benchmark: 2 queues of
  * 5000 packet headers, each checked (CRC16) and moved to a receiver queue
  * by 5 threads, spread over the 4 U54 cores. Changes from the sample:
- * fim_init()/fim_exit() bracket the processing; the headers come from a
+ * fim_init()/fim_exit() bracket the processing; each queue thread joins
+ * its workers instead of polling the sender count; the headers come from a
  * fixed generator, so every run processes the same packets; the sample's
  * own check ends the run with fim_exit(1) (detected); the headers and the
  * per-queue received counts are the observables; timing and printing of
@@ -166,9 +167,13 @@ void queue_thread(void *arg1, void *arg2, void *arg3)
 			(void *)&receiver[queue_num], (void *)&queue_num,
 			K_PRIO_PREEMPT(10), 0, K_NO_WAIT);
 
-	/* Wait until sender queue is not empty */
-	while (sender[queue_num].count != 0) {
-		k_sleep(K_MSEC(1));
+	/* Wait until every worker of this queue has finished. The sample
+	 * waited for the sender queue to be empty instead, but a worker may
+	 * have dequeued the last header and not yet moved it to the receiver
+	 * queue: main then counts one short and reports a failure. Under
+	 * QEMU's instruction-driven clock (-icount) that happens every run. */
+	for (int i = 0; i < THREADS_NUM; i++) {
+		k_thread_join(&tthread[i + THREADS_NUM * queue_num], K_FOREVER);
 	}
 
 	/* Decrementing queue counter */
