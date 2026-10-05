@@ -35,14 +35,15 @@ from its toolchain configuration (`fim/configs/toolchains.json`, or
 built by hand, `qemu_path:` (and `gdb_path:` if needed).
 
 `board.yaml` declares how hfim-core runs this board (`emulation:` and
-`cpu.clusters`, read by hfim-core 1.11.3 or later): two gdb clusters, no
-exit device, and `timing: icount`, so the guest clock follows the
-instructions executed instead of the host clock. That keeps the HSS's
-timed boot handshakes from expiring on a busy host (with host-clock timing
-about 4% of boots hung with 24 QEMUs running at once; with icount, none of
-120 with 60 at once), makes a run's result independent of host load, and
-puts each QEMU on one host thread, so `--workers` can go up to about the
-host's core count.
+`cpu.clusters`, read by hfim-core 1.11.3 or later): two gdb clusters and
+no exit device. The U54s run in parallel as on silicon (QEMU's MTTCG, five
+host threads per QEMU), so keep `--workers` near the host's cores divided
+by 3 (24 on 64 cores). On a busy host a few percent of boots hang in the
+HSS's timed handshakes; those runs inject nothing and are reported as
+infrastructure failures. `emulation.timing: icount` would prevent them,
+but it runs the harts one at a time and Zephyr then piles the work onto
+one U54 (8-11 of pi's 16 workers, against 3-5 each in parallel), which is
+not the board's behaviour; see the comment in `board.yaml`.
 
 ## Build
 

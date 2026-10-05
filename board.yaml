@@ -31,14 +31,18 @@ cpu:
 
 # How hfim-core runs this board under QEMU (fim/utils/board.py).
 emulation:
-  # The guest clock follows instructions, not the host: the HSS's timed
-  # boot handshakes cannot expire because the host is busy, which they
-  # did under host-clock timing with many QEMUs running (about 4% of boots
-  # with 24 at once), and a run gives the same result however loaded the
-  # host is. 2**1 = 2 ns per instruction, a 500 MHz core; QEMU only allows
-  # powers of two, and the U54s run at a few hundred MHz.
-  timing: icount
-  icount_shift: 1
+  # The guest clock follows the host (QEMU's default) and the four U54s run
+  # in parallel, one host thread each (MTTCG), as on silicon. Zephyr spreads
+  # pi's 16 workers 3-5 per U54 that way. With timing: icount QEMU runs the
+  # harts one at a time and one U54 took 8-11 of the 16, so the multicore
+  # behaviour under test was not the board's; and the run was not
+  # reproducible either, since QEMU switches harts on a host-clock timer.
+  # It does stop the HSS's timed boot from hanging on a busy host (about 4%
+  # of boots with 24 QEMUs at once under MTTCG; those runs inject nothing
+  # and count as infrastructure failures). Declare it to trade fidelity for
+  # that:
+  #   timing: icount
+  #   icount_shift: 1
   # No sifive_test on this machine: fim_exit only loops, and a run ends at
   # its breakpoint.
   exit_device: none
