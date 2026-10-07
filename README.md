@@ -139,10 +139,15 @@ hart is in which (`cpu.harts[].cluster`). A campaign picks the cluster with
 |---|---|---|
 | `0` | U54_1, always | `zephyr_pi_register` |
 | `[0, 2]` | U54_1 or U54_3, drawn with the seed | `zephyr_pi_register_some` |
-| `random`, or left out | any U54, drawn with the seed | `zephyr_pi_register_random` |
+| `random`, or left out | one of U54_1..4, drawn with the seed | `zephyr_pi_register_random` |
 
-The hart each injection drew is in the `target_core` column of
-`injections.csv`, so one random campaign can be split by hart afterwards.
+To spread a campaign's injections across the four U54s, use
+`zephyr_pi_register_random`: each injection hits one of U54_1..4, about a
+quarter each, and never the E51, which is in the other cluster. The E51
+is only targeted by a campaign that sets `target_cluster: 0`, and none
+here does. The hart each injection drew is in the `target_core` column of
+`injections.csv` (0 = U54_1 ... 3 = U54_4), so one random campaign can be
+split by U54 afterwards.
 To get one result directory per hart instead, run a batch with one entry
 per `target_core` (`zephyr_pi_register_harts`). A memory fault lands in
 memory every hart shares, so `target_core` makes no difference to the

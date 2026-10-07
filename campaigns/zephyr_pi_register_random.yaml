@@ -1,9 +1,11 @@
 # zephyr_pi: see benchmarks/zephyr_pi/src/main.c.
 #
-# Target: GPRs of any of the four U54s. Each injection draws its hart with
-# the campaign's seed, among the harts board.yaml puts in target_cluster 1;
-# the hart drawn is in injections.csv's target_core column (0 = U54_1).
-# Leaving target_core out of a multicore campaign does the same.
+# Target: GPRs of the four U54s, the injections spread across them. Each
+# injection draws one of U54_1, U54_2, U54_3, U54_4 with the campaign's
+# seed (about a quarter each); the E51 is never drawn, it is in another
+# cluster (target_cluster 0). injections.csv's target_core column says
+# which U54 each one hit: 0 = U54_1 ... 3 = U54_4. Leaving target_core out
+# of a multicore campaign does the same.
 
 campaign_name: "zephyr_pi_register_random"
 description: "register SEU on a random U54, Zephyr SMP pi"
