@@ -22,12 +22,15 @@ cpu:
   # Two clusters, E51 (e-cluster) and U54 (u-cluster): two gdb inferiors.
   # hfim-core binds the targeted one and resumes both on every continue.
   clusters: 2
+  # cluster: the one each hart is in. A campaign's target_core numbers
+  # the harts within its target_cluster, so U54_1..4 are target_cluster 1,
+  # target_core 0..3, and target_core: random draws among those four.
   harts:
-    - {hart: 0, core: "E51", role: "monitor, runs the HSS"}
-    - {hart: 1, core: "U54_1", role: "application"}
-    - {hart: 2, core: "U54_2", role: "application"}
-    - {hart: 3, core: "U54_3", role: "application"}
-    - {hart: 4, core: "U54_4", role: "application"}
+    - {hart: 0, core: "E51", cluster: 0, role: "monitor, runs the HSS"}
+    - {hart: 1, core: "U54_1", cluster: 1, role: "application"}
+    - {hart: 2, core: "U54_2", cluster: 1, role: "application"}
+    - {hart: 3, core: "U54_3", cluster: 1, role: "application"}
+    - {hart: 4, core: "U54_4", cluster: 1, role: "application"}
 
 # How hfim-core runs this board under QEMU (fim/utils/board.py).
 emulation:
@@ -48,6 +51,11 @@ emulation:
   exit_device: none
   # HSS plus SD card boot, under gdb and a loaded host.
   boot_seconds: 90
+  # QEMU's SDHCI ignores the v4 64-bit SDMA address the HSS's SD driver
+  # programs, so the card cannot be read without this fix (in no QEMU
+  # release yet; hfim-sim-qemu carries it, see qemu-patch/README.md).
+  # hfim-core refuses to run on a package build that lacks it.
+  requires_qemu_patches: [sdhci-v4-sdma]
 
 memory_map:
   regions:

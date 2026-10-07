@@ -22,7 +22,7 @@ cores and shared kernel objects.
 | Piece | Where | Why |
 |---|---|---|
 | hfim-core 1.11.3 or later | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
-| hfim-sim-qemu 9.2.3, built from its commit `190f608` or later | upstream QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`). Building QEMU yourself: apply `qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch` to v9.2.3, or `fim-qemu-sdhci-sdma64.patch` to the XuanTie fork, branch `xuantie-qemu-9.0` |
+| hfim-sim-qemu 9.2.3, built from its commit `c8df0f3` or later | upstream QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`). Building QEMU yourself: apply `qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch` to v9.2.3, or `fim-qemu-sdhci-sdma64.patch` to the XuanTie fork, branch `xuantie-qemu-9.0` |
 | hfim-sim-qemu's icount plugin (`plugins/icount_breakpoint.c`) | built against that QEMU, in its `plugins/` directory | the golden's window histogram, and counting a large hit instance inside QEMU |
 | xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
 | Zephyr SDK and a west workspace | `docs.zephyrproject.org` | verified with SDK 0.16.8 and Zephyr `d1978d9a35e`; no Zephyr source changes |
@@ -34,6 +34,14 @@ from its toolchain configuration (`fim/configs/toolchains.json`, or
 `simulator: hfim-sim-qemu@9.2.3` to the campaigns; to point at a QEMU
 built by hand, `qemu_path:` (and `gdb_path:` if needed).
 
+`board.yaml` requires the QEMU fix `sdhci-v4-sdma`
+(`emulation.requires_qemu_patches`). On an installed hfim-sim-qemu,
+hfim-core checks that the package's manifest lists it under
+`qemu_patches` and refuses to start if not: a build older than `c8df0f3`
+has to be rebuilt. A QEMU from the toolchain configuration or `qemu_path`
+cannot be checked; hfim-core warns and runs it, and without the fix the HSS
+never reads the SD card and every run times out.
+
 `board.yaml` declares how hfim-core runs this board (`emulation:` and
 `cpu.clusters`, read by hfim-core 1.11.3 or later): two gdb clusters and
 no exit device. The U54s run in parallel as on silicon (QEMU's MTTCG, five
@@ -44,6 +52,21 @@ infrastructure failures. `emulation.timing: icount` would prevent them,
 but it runs the harts one at a time and Zephyr then piles the work onto
 one U54 (8-11 of pi's 16 workers, against 3-5 each in parallel), which is
 not the board's behaviour; see the comment in `board.yaml`.
+
+## Install
+
+On a machine that already runs hfim (another template, such as Nezha):
+
+    hfim update 1.11.3                                 # or later
+    cd ~/hfim-sim-qemu && git pull                     # wherever its checkout is
+    hfim sim install hfim-sim-qemu ~/hfim-sim-qemu     # rebuilds QEMU with the fix
+    hfim init polarfire-zephyr ~/my-polarfire-campaigns
+    cd ~/my-polarfire-campaigns && hfim doctor
+
+Then build the benchmarks (below), add `simulator: hfim-sim-qemu@9.2.3` to
+the campaigns you run, and `hfim run` them. On a machine without hfim,
+install it first (hfim-docs, "Install"); the rest is the same. A native
+(non-Docker) hfim-sim-qemu is rebuilt with its `install.sh` instead.
 
 ## Build
 
@@ -94,41 +117,69 @@ warns about it on every multicore campaign); the observables are.
 | `zephyr_pi_counter` | `th_counter`, which main waits on |
 | `zephyr_pi_threads` | `tthread`, the 16 `k_thread` objects |
 | `zephyr_pi_register` | GPRs of U54_1 |
-| `zephyr_pi_register_harts` | the same, on each U54 in turn (batch) |
+| `zephyr_pi_register_random` | GPRs of any U54, drawn per injection |
+| `zephyr_pi_register_some` | GPRs of U54_1 or U54_3, drawn per injection |
+| `zephyr_pi_register_harts` | the same as `zephyr_pi_register`, on each U54 in turn (batch) |
 | `zephyr_pktqueue_headers` | the 240000 header bytes |
 | `zephyr_pktqueue_queues` | `sender[]`, the queues' head, tail and count |
 | `zephyr_pktqueue_mutex` | `sender_queue_mtx[]`, the queues' `k_mutex` objects |
 | `zephyr_pktqueue_register` | GPRs of U54_1 |
 
-### What they give (2026-10-02, 40 injections each, `--workers 12`)
+### Multicore campaigns
+
+PolarFire has two CPU clusters, each its own gdb inferior: cluster 0 is the
+E51 (hart 0), cluster 1 the four U54s (harts 1-4). `board.yaml` says which
+hart is in which (`cpu.harts[].cluster`). A campaign picks the cluster with
+`target_cluster` and the hart within it with `target_core`, so U54_1..4 are
+`target_cluster: 1`, `target_core: 0..3`.
+
+`target_core` decides where a register fault lands:
+
+| `target_core` | Each injection hits | Example |
+|---|---|---|
+| `0` | U54_1, always | `zephyr_pi_register` |
+| `[0, 2]` | U54_1 or U54_3, drawn with the seed | `zephyr_pi_register_some` |
+| `random`, or left out | any U54, drawn with the seed | `zephyr_pi_register_random` |
+
+The hart each injection drew is in the `target_core` column of
+`injections.csv`, so one random campaign can be split by hart afterwards.
+To get one result directory per hart instead, run a batch with one entry
+per `target_core` (`zephyr_pi_register_harts`). A memory fault lands in
+memory every hart shares, so `target_core` makes no difference to the
+memory campaigns. The point where the fault is injected is drawn among all
+four U54s' executions whatever `target_core` is: `target_core` picks the
+hart whose registers take the flip at that moment.
+
+### What they give (2026-10-05, 500 injections each, seed 2026, `--workers 24`)
 
 | Campaign | masked | sdc | detected | crash | timeout |
 |---|---|---|---|---|---|
-| `zephyr_pi_buffer` | 21 | 19 | | | |
-| `zephyr_pi_counter` | | | | | 40 |
-| `zephyr_pi_threads` | 39 | | | 1 | |
-| `zephyr_pi_register` | 18 | 10 | | 7 | 4 |
-| `zephyr_pktqueue_headers` | | 26 | 12 | | |
-| `zephyr_pktqueue_queues` | 17 | | 2 | | 21 |
-| `zephyr_pktqueue_mutex` | 14 | | | | 26 |
-| `zephyr_pktqueue_register` | 23 | | 12 | | 5 |
+| `zephyr_pi_buffer` | 257 | 241 | | | |
+| `zephyr_pi_counter` | | 2 | | | 496 |
+| `zephyr_pi_threads` | 496 | | | 3 | 1 |
+| `zephyr_pi_register` | 241 | 105 | | 95 | 57 |
+| `zephyr_pktqueue_headers` | | 222 | 273 | | |
+| `zephyr_pktqueue_queues` | 290 | 7 | 72 | | 126 |
+| `zephyr_pktqueue_mutex` | 122 | | | | 367 |
+| `zephyr_pktqueue_register` | 289 | 1 | 49 | | 158 |
 
 `zephyr_pi_register_harts`:
 
 | Hart | masked | sdc | crash | timeout |
 |---|---|---|---|---|
-| U54_1 | 19 | 11 | 6 | 4 |
-| U54_2 | 16 | 10 | 9 | 5 |
-| U54_3 | 16 | 11 | 10 | 3 |
-| U54_4 | 20 | 11 | 6 | 3 |
+| U54_1 | 248 | 103 | 97 | 52 |
+| U54_2 | 227 | 112 | 105 | 55 |
+| U54_3 | 238 | 102 | 103 | 57 |
+| U54_4 | 244 | 93 | 104 | 55 |
 
-3 of the 360 injections were infrastructure failures (the machine never
-reached the drawn point), left out of the counts.
+35 of the 6000 injections were infrastructure failures (the machine never
+reached the drawn point, mostly an HSS boot hung on the loaded host, so
+nothing was injected), left out of the counts.
 
 Reading them:
 
-- `pi_counter` always times out: any change to the counter main waits on
-  keeps it from reaching 0.
+- `pi_counter` nearly always times out: almost any change to the counter
+  main waits on keeps it from reaching 0.
 - `pktqueue_headers` splits by timing: a header flipped before a worker
   checks it fails its CRC (detected); one flipped after reaches the
   receiver queue corrupted, unnoticed (sdc).

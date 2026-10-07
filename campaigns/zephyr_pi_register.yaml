@@ -1,7 +1,10 @@
 # zephyr_pi: see benchmarks/zephyr_pi/src/main.c.
 #
 # Target: GPRs of U54_1 (target_core 0), whatever it runs at that moment.
-# zephyr_pi_register_harts.yaml runs the same on every U54.
+# The other ways to pick the hart, on the same campaign:
+#   zephyr_pi_register_random.yaml  any U54, drawn per injection
+#   zephyr_pi_register_some.yaml    U54_1 or U54_3, drawn per injection
+#   zephyr_pi_register_harts.yaml   one campaign per U54 (batch)
 
 campaign_name: "zephyr_pi_register"
 description: "register SEU on U54_1, Zephyr SMP pi"

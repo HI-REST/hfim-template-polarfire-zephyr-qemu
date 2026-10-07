@@ -29,7 +29,9 @@ qemu_machine: "microchip-icicle-kit"
 soc: "microchip-icicle-kit"       # multicore validation reads this, not qemu_machine
 num_cores: 5                # E51 + 4 U54, fixed on PolarFire
 target_cluster: 1           # 1 = the U54 cluster (0 is the E51)
-target_core: 0              # which U54 (0-3 = TRM harts 1-4)
+target_core: random         # which U54 a register fault hits: 0-3 (= TRM
+                            # harts 1-4), a list like [0, 2] to draw from,
+                            # or random (any U54, the default)
 qemu_memory: "2G"           # icicle-kit rejects less than 1.5G
 
 seed: 1234
