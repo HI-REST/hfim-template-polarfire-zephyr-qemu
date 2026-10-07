@@ -14,9 +14,10 @@ description: >-
 # and reads this board's board.yaml emulation: section.
 core: ">=1.11.3,<2"
 
-# hfim-sim-qemu 9.2.3, built from its commit 190f608 or later: that build
+# hfim-sim-qemu 9.2.3, built from its commit c8df0f3 or later: that build
 # carries the SDHCI SDMA fix the HSS's SD boot needs (without it the HSS
-# cannot read the card). qemu-patch/ has the same fix for building QEMU
+# cannot read the card) and says so in its manifest, which hfim-core
+# checks against board.yaml's emulation.requires_qemu_patches. qemu-patch/ has the same fix for building QEMU
 # by hand, and for the XuanTie fork (xuantie-qemu-9.0), which also works.
 simulator: hfim-sim-qemu@9.2.3
 
