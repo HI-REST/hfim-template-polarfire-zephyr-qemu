@@ -5,12 +5,16 @@ Microchip PolarFire SoC, under QEMU, booted the way the silicon boots:
 the E51 runs Microchip's HSS, which reads a GPT partition table off an SD
 card and starts the Zephyr image it finds there.
 
-Campaigns run with the standard HFIM CLI:
+From a machine with hfim and Docker:
 
-    hfim run campaigns/zephyr_pi_buffer.yaml --workers 8
+    hfim init polarfire-zephyr ~/my-polarfire-campaigns
+    cd ~/my-polarfire-campaigns
+    hfim run campaigns/zephyr_pi_register_random.yaml --workers 2
 
-`hfim run` takes the golden reference the first time, then classifies
-every injection as masked, sdc, detected, crash or timeout.
+The first `hfim run` builds the benchmark (Zephyr, the HSS and the SD
+card image, in a Docker image this template defines; see Build), takes
+the golden reference, then classifies every injection as masked, sdc,
+detected, crash or timeout. Later runs reuse all three.
 
 The other PolarFire template, `hfim-template-polarfire-u54`, injects into
 a bare-metal loop linked into the HSS itself. This one has a real OS
@@ -19,68 +23,74 @@ cores and shared kernel objects.
 
 ## What you need
 
-| Piece | Where | Why |
+| Piece | How | Why |
 |---|---|---|
-| hfim-core 1.11.3 or later (1.11.4 for `hfim sim update`) | `hfim update` | firmware boot at the HSS's own entry, a run that ends at `fim_exit` on a machine with no exit device, a per-worker guest console, the hit instance counted in QEMU |
-| hfim-sim-qemu 9.2.3, built from its commit `c8df0f3` or later | upstream QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`). Building QEMU yourself: apply `qemu-patch/fim-qemu-sdhci-sdma64-qemu-9.2.3.patch` to v9.2.3, or `fim-qemu-sdhci-sdma64.patch` to the XuanTie fork, branch `xuantie-qemu-9.0` |
-| hfim-sim-qemu's icount plugin (`plugins/icount_breakpoint.c`) | built against that QEMU, in its `plugins/` directory | the golden's window histogram, and counting a large hit instance inside QEMU |
-| xPack `riscv-none-elf-gcc` 12.x | `github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack` | the HSS build hardcodes that compiler name |
-| Zephyr SDK and a west workspace | `docs.zephyrproject.org` | verified with SDK 0.16.8 and Zephyr `d1978d9a35e`; no Zephyr source changes |
+| hfim-core 1.11.5 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
+| hfim-sim-qemu 9.2.3, commit `c8df0f3` or later | `hfim sim install`, or `hfim sim update` if you have it | QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin |
+| Docker | your distribution | the toolchain image the benchmarks are built in |
 
-The campaigns name no `simulator:`, so FIM takes the riscv64 QEMU and gdb
-from its toolchain configuration (`fim/configs/toolchains.json`, or
-`toolchains.remote.json` on Linux), and the plugin from that QEMU's
-`plugins/` directory. To run on an installed hfim-sim-qemu instead, add
-`simulator: hfim-sim-qemu@9.2.3` to the campaigns; to point at a QEMU
-built by hand, `qemu_path:` (and `gdb_path:` if needed).
-
-`board.yaml` requires the QEMU fix `sdhci-v4-sdma`
-(`emulation.requires_qemu_patches`). On an installed hfim-sim-qemu,
-hfim-core checks that the package's manifest lists it under
-`qemu_patches` and refuses to start if not: a build older than `c8df0f3`
-has to be rebuilt. A QEMU from the toolchain configuration or `qemu_path`
-cannot be checked; hfim-core warns and runs it, and without the fix the HSS
-never reads the SD card and every run times out.
+Every campaign names `simulator: "hfim-sim-qemu@9.2.3"`. `board.yaml`
+requires the QEMU fix `sdhci-v4-sdma` (`emulation.requires_qemu_patches`),
+and hfim-core refuses to start on a package build that does not list it
+under `qemu_patches`: `hfim sim update` rebuilds it. To run on a QEMU
+built by hand instead, replace `simulator:` with `qemu_path:` (and
+`gdb_path:`); hfim-core cannot check that QEMU for the fix, and without it
+the HSS never reads the SD card and every run times out.
 
 `board.yaml` declares how hfim-core runs this board (`emulation:` and
-`cpu.clusters`, read by hfim-core 1.11.3 or later): two gdb clusters and
-no exit device. The U54s run in parallel as on silicon (QEMU's MTTCG, five
-host threads per QEMU), so keep `--workers` near the host's cores divided
-by 3 (24 on 64 cores). On a busy host a few percent of boots hang in the
-HSS's timed handshakes; those runs inject nothing and are reported as
-infrastructure failures. `emulation.timing: icount` would prevent them,
-but it runs the harts one at a time and Zephyr then piles the work onto
-one U54 (8-11 of pi's 16 workers, against 3-5 each in parallel), which is
-not the board's behaviour; see the comment in `board.yaml`.
+`cpu.clusters`): two gdb clusters and no exit device. The U54s run in
+parallel as on silicon (QEMU's MTTCG, five host threads per QEMU), so keep
+`--workers` near the host's cores divided by 3 (24 on 64 cores).
+
+Now and then a run never reaches the point drawn for it: 1 in 500 on an
+idle 64-core server, up to 11 in 500 when it was busier. The one examined
+with hfim-core's stall record (`infra_diagnostics/` in the campaign
+directory) was the HSS hung in its own start-up, every hart still in
+L2LIM, before it read the SD card. When a run never reaches `fim_init`,
+nothing has been injected, so hfim-core boots the same injection again,
+up to twice; one that fails three times is reported as an infrastructure
+failure. `emulation.timing: icount` would
+avoid the hang, but it runs the harts one at a time and Zephyr then piles
+the work onto one U54 (8-11 of pi's 16 workers, against 3-5 each in
+parallel), which is not the board's behaviour; see the comment in
+`board.yaml`.
 
 ## Install
 
 On a machine that already runs hfim (another template, such as Nezha):
 
-    hfim update v1.11.4                     # or later
+    hfim update                             # 1.11.5 or later
     hfim sim update hfim-sim-qemu           # pulls it and rebuilds QEMU with the fix
     hfim init polarfire-zephyr ~/my-polarfire-campaigns
-    cd ~/my-polarfire-campaigns && hfim doctor
 
-Then build the benchmarks (below), add `simulator: hfim-sim-qemu@9.2.3` to
-the campaigns you run, and `hfim run` them. On a machine without hfim,
-install it first (hfim-docs, "Install"), with `hfim sim install` in place
-of `hfim sim update`. A native (non-Docker) hfim-sim-qemu is rebuilt with
-`git pull` and its `install.sh` instead.
+On a machine without hfim, install it first (hfim-docs, "Install"), with
+`hfim sim install` in place of `hfim sim update`. A native (non-Docker)
+hfim-sim-qemu is rebuilt with `git pull` and its `install.sh` instead.
 
 ## Build
 
-    export ZEPHYR_BASE=/path/to/zephyr                 # west-initialized
+`hfim run` builds a benchmark when a file its campaign boots is missing,
+with the command `hfim.yaml` names (`build: tools/build_all.sh`). To build
+by hand:
+
+    hfim build benchmarks/zephyr_pi        # into build/zephyr_pi/
+    ./tools/build_all.sh                   # both benchmarks
+
+`tools/build_all.sh` needs Zephyr, the Zephyr SDK and the xPack
+`riscv-none-elf-gcc` the HSS build names. It builds them into a Docker
+image the first time (`tools/Dockerfile.build`: Zephyr `d1978d9a35e`
+without west modules, SDK 0.16.8's riscv64 toolchain, xPack 12.1.0-2;
+several minutes, once) and runs itself there. To use a toolchain of your
+own instead, set all three:
+
+    export ZEPHYR_BASE=/path/to/zephyr
     export ZEPHYR_PYTHON=/path/to/venv/bin/python3     # west, pyelftools, pyyaml
     export XPACK_CC_DIR=/path/to/xpack-riscv-none-elf-gcc-12.x/bin
-    ./tools/build_all.sh
 
-With no arguments it builds this template's two benchmarks,
-`benchmarks/zephyr_pi` into `build/zephyr_pi/` and
-`benchmarks/zephyr_pktqueue` into `build/zephyr_pktqueue/`. For each one:
-Zephyr forced to 4 CPUs (`zephyr/smp_4cpu.conf`), the patched HSS linked
-at L2LIM `0x08000000`, the HSS boot image of that Zephyr ELF, and the GPT
-image the SD card boots.
+For each benchmark it builds: Zephyr forced to 4 CPUs
+(`zephyr/smp_4cpu.conf`), the patched HSS linked at L2LIM `0x08000000`,
+the HSS boot image of that Zephyr ELF, and the GPT image the SD card
+boots, into `build/<benchmark>/`.
 
 ## Benchmarks
 
@@ -177,9 +187,10 @@ hart whose registers take the flip at that moment.
 | U54_3 | 238 | 102 | 103 | 57 |
 | U54_4 | 244 | 93 | 104 | 55 |
 
-35 of the 6000 injections were infrastructure failures (the machine never
-reached the drawn point, mostly an HSS boot hung on the loaded host, so
-nothing was injected), left out of the counts.
+35 of the 6000 injections were infrastructure failures, left out of the
+counts: 2 could not connect gdb, and 33 never reached the drawn point
+(see What you need; hfim-core 1.11.5 boots such a run again when it never
+reached `fim_init`).
 
 Reading them:
 

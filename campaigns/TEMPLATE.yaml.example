@@ -22,8 +22,10 @@ sd_image_path: "build/<FILL>/zephyr_sd.img"
 # writes its own copy, so parallel workers never share it.
 guest_uart_serial: "results/guest_uart.log"
 
-# QEMU and gdb come from this machine's toolchain configuration for
-# riscv64. Set qemu_path / gdb_path here only to override it.
+# QEMU, gdb and the icount plugin come from the installed simulator
+# package. A QEMU from qemu_path or the toolchain configuration would need
+# the SD fix board.yaml requires, which no QEMU release has.
+simulator: "hfim-sim-qemu@9.2.3"
 
 qemu_machine: "microchip-icicle-kit"
 soc: "microchip-icicle-kit"       # multicore validation reads this, not qemu_machine

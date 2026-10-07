@@ -1,0 +1,48 @@
+# Everything tools/build_all.sh needs, so a machine with only Docker can
+# build this template's benchmarks. build_all.sh builds this image and
+# runs itself inside it when ZEPHYR_BASE is not set; nobody has to call
+# docker by hand.
+#
+#   Zephyr       the pinned commit, no west modules (the PolarFire SMP
+#                build uses none; the binary is identical without them)
+#   Zephyr SDK   0.16.8, the riscv64-zephyr-elf toolchain only
+#   xPack        riscv-none-elf-gcc 12.1.0-2, the compiler the HSS build
+#                names
+#   host tools   cmake, ninja, gperf for Zephyr; make, gcc and the
+#                libraries the HSS payload generator is built with
+# It runs as the caller's uid, so Zephyr's cache goes to /tmp
+# (XDG_CACHE_HOME), not into /opt/zephyr.
+FROM debian:bookworm-slim
+
+ARG ZEPHYR_COMMIT=d1978d9a35e360325c2cd309e7a456b6145bae48
+ARG ZEPHYR_SDK=0.16.8
+ARG XPACK_GCC=12.1.0-2
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils bzip2 file \
+        cmake ninja-build gperf device-tree-compiler \
+        python3 python3-venv \
+        make gcc g++ libc6-dev m4 pkg-config gawk flex bison \
+        zlib1g-dev libzstd-dev libssl-dev binutils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN cd /opt \
+    && curl -fsSL "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK}/zephyr-sdk-${ZEPHYR_SDK}_linux-x86_64_minimal.tar.xz" | tar -xJ \
+    && cd "zephyr-sdk-${ZEPHYR_SDK}" \
+    && curl -fsSL "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK}/toolchain_linux-x86_64_riscv64-zephyr-elf.tar.xz" | tar -xJ
+
+RUN cd /opt \
+    && curl -fsSL "https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v${XPACK_GCC}/xpack-riscv-none-elf-gcc-${XPACK_GCC}-linux-x64.tar.gz" | tar -xz
+
+RUN git init -q /opt/zephyr \
+    && git -C /opt/zephyr fetch -q --depth 1 https://github.com/zephyrproject-rtos/zephyr "${ZEPHYR_COMMIT}" \
+    && git -C /opt/zephyr checkout -q FETCH_HEAD \
+    && python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir -q -r /opt/zephyr/scripts/requirements-base.txt
+
+ENV ZEPHYR_BASE=/opt/zephyr \
+    ZEPHYR_SDK_INSTALL_DIR=/opt/zephyr-sdk-${ZEPHYR_SDK} \
+    ZEPHYR_PYTHON=/opt/venv/bin/python3 \
+    XPACK_CC_DIR=/opt/xpack-riscv-none-elf-gcc-${XPACK_GCC}/bin \
+    ZEPHYR_MODULES= \
+    XDG_CACHE_HOME=/tmp

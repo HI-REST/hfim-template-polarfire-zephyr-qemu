@@ -8,13 +8,16 @@
 # instead of a bare-metal payload), and the final GPT disk image QEMU's
 # sd-card model boots from. Output lands in ./build/.
 #
-# This does NOT run inside the standard hfim-sim-qemu Docker image - it
-# needs a full Zephyr SDK/west workspace and the same xPack
-# riscv-none-elf-gcc the HSS build needs (see ../hss/build-hss.sh). See
-# the repo root README for what a from-scratch environment needs.
+# It needs Zephyr, the Zephyr SDK and the xPack riscv-none-elf-gcc the HSS
+# build names. With ZEPHYR_BASE unset it builds them into a Docker image
+# (tools/Dockerfile.build, once, tagged by the Dockerfile's hash) and runs
+# itself there, so a machine with Docker needs nothing else. hfim run and
+# hfim build call it that way, through `build:` in ../hfim.yaml.
 #
 # Usage:
-#   ZEPHYR_BASE=<path to zephyr repo, west-initialized> \
+#   ./build_all.sh [SAMPLE_DIR] [WORKDIR]
+# or, with a toolchain of your own instead of the image:
+#   ZEPHYR_BASE=<path to zephyr repo> \
 #   ZEPHYR_PYTHON=<python3 with west+pyelftools+pyyaml installed> \
 #     XPACK_CC_DIR=<dir with riscv-none-elf-gcc> \
 #     ./build_all.sh [SAMPLE_DIR] [WORKDIR]
@@ -23,11 +26,27 @@
 # directory its campaigns name:
 #   benchmarks/zephyr_pi        -> build/zephyr_pi/
 #   benchmarks/zephyr_pktqueue  -> build/zephyr_pktqueue/
-# Pass SAMPLE_DIR (and optionally WORKDIR) to build any other Zephyr
-# application against the same config fragment in ../zephyr/.
+# SAMPLE_DIR builds that Zephyr application into build/<its name>/, or
+# into WORKDIR when given, against the same config fragment in ../zephyr/.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+
+if [ -z "${ZEPHYR_BASE:-}" ]; then
+    command -v docker >/dev/null || {
+        echo "FAIL: no ZEPHYR_BASE and no docker. Install Docker, or set ZEPHYR_BASE," \
+             "ZEPHYR_PYTHON and XPACK_CC_DIR to a toolchain of your own."; exit 1; }
+    TAG="$( (sha256sum "$HERE/Dockerfile.build" 2>/dev/null || shasum -a 256 "$HERE/Dockerfile.build") | cut -c1-12)"
+    IMAGE="hfim-polarfire-zephyr-build:$TAG"
+    if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+        echo "=== building the toolchain image $IMAGE (once; several minutes) ==="
+        docker build -t "$IMAGE" -f "$HERE/Dockerfile.build" "$HERE"
+    fi
+    ARGS=()
+    for a in "$@"; do ARGS+=("$(cd "$(dirname "$a")" 2>/dev/null && pwd)/$(basename "$a")"); done
+    exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$ROOT:$ROOT" -w "$ROOT" "$IMAGE" "$HERE/build_all.sh" ${ARGS[@]+"${ARGS[@]}"}
+fi
 
 if [ $# -eq 0 ]; then
     : "${ZEPHYR_BASE:?set ZEPHYR_BASE to a west-initialized zephyr checkout}"
@@ -42,8 +61,8 @@ ZEPHYR_PYTHON="${ZEPHYR_PYTHON:?set ZEPHYR_PYTHON to a python3 with west+pyelfto
 XPACK_CC_DIR="${XPACK_CC_DIR:?set XPACK_CC_DIR to a dir containing riscv-none-elf-gcc}"
 [ -x "$XPACK_CC_DIR/riscv-none-elf-gcc" ] || { echo "FAIL: $XPACK_CC_DIR/riscv-none-elf-gcc not found or not executable"; exit 1; }
 
-SAMPLE_DIR="$1"
-WORKDIR="${2:-$ROOT/build}"
+SAMPLE_DIR="$(cd "$1" && pwd)"
+WORKDIR="${2:-$ROOT/build/$(basename "$SAMPLE_DIR")}"
 mkdir -p "$WORKDIR"
 
 echo "=== 1/5: Zephyr SMP build ($SAMPLE_DIR) ==="
@@ -51,7 +70,8 @@ ZEPHYR_BUILD="$WORKDIR/zephyr_build"
 cmake -B "$ZEPHYR_BUILD" -S "$SAMPLE_DIR" -GNinja \
     -DBOARD=mpfs_icicle/polarfire/smp \
     -DPython3_EXECUTABLE="$ZEPHYR_PYTHON" \
-    -DEXTRA_CONF_FILE="$ROOT/zephyr/smp_4cpu.conf"
+    -DEXTRA_CONF_FILE="$ROOT/zephyr/smp_4cpu.conf" \
+    ${ZEPHYR_MODULES+"-DZEPHYR_MODULES=$ZEPHYR_MODULES"}
 ninja -C "$ZEPHYR_BUILD"
 
 ENTRY="$(LC_ALL=C readelf -h "$ZEPHYR_BUILD/zephyr/zephyr.elf" | awk '/Entry point/{print $NF}')"

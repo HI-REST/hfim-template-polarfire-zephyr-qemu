@@ -11,6 +11,8 @@ firmware_path: "build/zephyr_pktqueue/hss-l2scratch.elf"
 sd_image_path: "build/zephyr_pktqueue/zephyr_sd.img"
 guest_uart_serial: "results/guest_uart.log"
 
+simulator: "hfim-sim-qemu@9.2.3"   # carries the SD fix board.yaml requires
+
 qemu_machine: "microchip-icicle-kit"
 soc: "microchip-icicle-kit"
 num_cores: 5

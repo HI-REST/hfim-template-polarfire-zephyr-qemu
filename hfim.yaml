@@ -7,25 +7,26 @@ description: >-
   Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
   patched HSS off an SD-card GPT image, on QEMU.
 
-# Needs hfim-core 1.11.3: firmware boot at the HSS's own entry, a run
-# that ends at fim_exit on a machine with no exit device, a guest console
-# per QEMU instance, and a large hit instance counted by the icount plugin
-# (hfim-sim-qemu's plugins/icount_breakpoint.c, built against this QEMU),
-# and reads this board's board.yaml emulation: section.
-core: ">=1.11.3,<2"
+# Needs hfim-core 1.11.5: it builds with `build:` below and boots an
+# injection again when the HSS hangs. Earlier versions brought the rest:
+# firmware boot at the HSS's own entry, a run that ends at fim_exit on a
+# machine with no exit device, a guest console per QEMU instance, a large
+# hit instance counted by the icount plugin, board.yaml's emulation:.
+core: ">=1.11.5,<2"
 
 # hfim-sim-qemu 9.2.3, built from its commit c8df0f3 or later: that build
-# carries the SDHCI SDMA fix the HSS's SD boot needs (without it the HSS
-# cannot read the card) and says so in its manifest, which hfim-core
-# checks against board.yaml's emulation.requires_qemu_patches. qemu-patch/ has the same fix for building QEMU
-# by hand, and for the XuanTie fork (xuantie-qemu-9.0), which also works.
+# carries the SDHCI SDMA fix the HSS's SD boot needs and lists it in its
+# manifest, which hfim-core checks against board.yaml's
+# emulation.requires_qemu_patches. qemu-patch/ has the same fix for
+# building QEMU by hand, also for the XuanTie fork (xuantie-qemu-9.0).
 simulator: hfim-sim-qemu@9.2.3
 
 board: board.yaml
 
-# Firmware and guest are built by tools/build_all.sh, not by hfim-sdk: the
-# HSS needs the xPack riscv-none-elf-gcc and Zephyr its own SDK/west
-# workspace. See README.md "What you need".
+# hfim run and hfim build compile a benchmark with this command, not with
+# hfim-sdk: the HSS needs the xPack riscv-none-elf-gcc and Zephyr its own
+# SDK. It runs in a Docker image it defines (tools/Dockerfile.build), so
+# Docker is all a machine needs. See README.md "Build".
 build: tools/build_all.sh
 
 # Where the bulk of a campaign goes. The small tier stays in git; see
