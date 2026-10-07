@@ -7,12 +7,13 @@ description: >-
   Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
   patched HSS off an SD-card GPT image, on QEMU.
 
-# Needs hfim-core 1.11.5: it builds with `build:` below and boots an
-# injection again when the HSS hangs. Earlier versions brought the rest:
-# firmware boot at the HSS's own entry, a run that ends at fim_exit on a
-# machine with no exit device, a guest console per QEMU instance, a large
-# hit instance counted by the icount plugin, board.yaml's emulation:.
-core: ">=1.11.5,<2"
+# Needs hfim-core 1.11.7: it builds with `build:` below, boots an
+# injection again when the HSS hangs, and counts the hit instance in the
+# plugin when hfim-sim-qemu runs in Docker. Earlier versions brought the
+# rest: firmware boot at the HSS's own entry, a run that ends at fim_exit
+# on a machine with no exit device, a guest console per QEMU instance,
+# board.yaml's emulation:.
+core: ">=1.11.7,<2"
 
 # hfim-sim-qemu 9.2.3, built from its commit c8df0f3 or later: that build
 # carries the SDHCI SDMA fix the HSS's SD boot needs and lists it in its

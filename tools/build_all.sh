@@ -164,9 +164,14 @@ exec "$XPACK_CC_DIR/riscv-none-elf-gcc" -Wno-error=array-bounds -Wno-error=strin
 EOF
 chmod +x "$SHIM_DIR/riscv-none-elf-gcc"
 
+# The relink also tries the eNVM image and fails on it (see above), with
+# errors about SoftConsole and java that read as if the build broke. Keep
+# them in a log; the check below is what decides.
+echo "relinking the HSS (log: $WORKDIR/hss_relink.log; the eNVM image it also"
+echo "tries does not fit the 128 KiB eNVM and is not used, so its errors there are expected)"
 ( cd "$HSS_TREE" && \
   PATH="$SHIM_DIR:$XPACK_CC_DIR:$PATH" CROSS="$SHIM_DIR" \
-  make BOARD=mpfs-icicle-kit -j"$(nproc)" ) || true
+  make BOARD=mpfs-icicle-kit -j"$(nproc)" ) > "$WORKDIR/hss_relink.log" 2>&1 || true
 [ -f "$HSS_TREE/build/hss-l2scratch.elf" ] || { echo "FAIL: hss-l2scratch.elf not built"; exit 1; }
 HSS_ENTRY="$(LC_ALL=C readelf -h "$HSS_TREE/build/hss-l2scratch.elf" | awk '/Entry point/{print $NF}')"
 # FIM starts every hart at this entry (it reads e_entry from the ELF), so

@@ -25,7 +25,7 @@ cores and shared kernel objects.
 
 | Piece | How | Why |
 |---|---|---|
-| hfim-core 1.11.5 or later (1.11.6 for `hfim template update`) | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
+| hfim-core 1.11.7 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
 | hfim-sim-qemu 9.2.3, commit `c8df0f3` or later | `hfim sim install`, or `hfim sim update` if you have it | QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin |
 | Docker | your distribution | the toolchain image the benchmarks are built in |
 
@@ -59,7 +59,7 @@ parallel), which is not the board's behaviour; see the comment in
 
 On a machine that already runs hfim (another template, such as Nezha):
 
-    hfim update                             # 1.11.5 or later
+    hfim update                             # 1.11.7 or later
     hfim sim update hfim-sim-qemu           # pulls it and rebuilds QEMU with the fix
     hfim init polarfire-zephyr ~/my-polarfire-campaigns
 

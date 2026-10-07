@@ -40,6 +40,10 @@ RUN git init -q /opt/zephyr \
     && python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir -q -r /opt/zephyr/scripts/requirements-base.txt
 
+# The build runs as the caller's uid, not the owner of /opt/zephyr; without
+# this git refuses the tree and Zephyr's version carries no commit.
+RUN git config --system --add safe.directory '*'
+
 ENV ZEPHYR_BASE=/opt/zephyr \
     ZEPHYR_SDK_INSTALL_DIR=/opt/zephyr-sdk-${ZEPHYR_SDK} \
     ZEPHYR_PYTHON=/opt/venv/bin/python3 \
