@@ -74,7 +74,10 @@ hfim-sim-qemu is rebuilt with `git pull` and its `install.sh` instead.
 ## Build
 
 `hfim run` builds a benchmark when a file its campaign boots is missing,
-with the command `hfim.yaml` names (`build: tools/build_all.sh`). To build
+or when its sources changed since it was built (its directory, plus the
+`build_inputs` in `hfim.yaml`: the shared code, the Zephyr config, the
+HSS patch and the build scripts), with the command `hfim.yaml` names
+(`build: tools/build_all.sh`). To build
 by hand:
 
     hfim build benchmarks/zephyr_pi        # into build/zephyr_pi/

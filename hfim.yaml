@@ -30,6 +30,16 @@ board: board.yaml
 # SDK. It runs in a Docker image it defines (tools/Dockerfile.build), so
 # Docker is all a machine needs. See README.md "Build".
 build: tools/build_all.sh
+# What else the build reads, besides benchmarks/<name>/: hfim run rebuilds
+# a benchmark when any of these changed since it was built (a fix to the
+# shared fim code, the Zephyr config, the HSS patch, the build itself).
+build_inputs:
+  - benchmarks/common
+  - zephyr
+  - hss
+  - tools/build_all.sh
+  - tools/Dockerfile.build
+  - tools/make_gpt_image.py
 
 # Where the bulk of a campaign goes. The small tier stays in git; see
 # .gitignore. Uncomment and point at your own store.
