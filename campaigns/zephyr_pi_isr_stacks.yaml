@@ -34,8 +34,8 @@ injection_mode: "breakpoint"
 target_types:
   - "memory"
 target_variable: "z_interrupt_stacks"
-# One slice per U54, in hart order: Zephyr boots on U54_1
-# (CONFIG_RV_BOOT_HART=1), so its CPU i is U54_(i+1), target_core i.
+# One slice per Zephyr CPU. The benchmark publishes which U54 each CPU
+# runs on (fim_cpu_hart), and hfim-core maps the drawn U54 to its slice.
 # Each injection draws its U54 and lands in that U54's slice (2048 bytes each,
 # CONFIG_ISR_STACK_SIZE).
 memory_per_core: true

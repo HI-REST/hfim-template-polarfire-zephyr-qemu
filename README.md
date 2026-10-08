@@ -25,7 +25,7 @@ cores and shared kernel objects.
 
 | Piece | How | Why |
 |---|---|---|
-| hfim-core 1.11.10 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
+| hfim-core 1.11.12 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
 | hfim-sim-qemu 9.2.3, commit `c8df0f3` or later | `hfim sim install`, or `hfim sim update` if you have it | QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin |
 | Docker | your distribution | the toolchain image the benchmarks are built in |
 
@@ -59,7 +59,7 @@ parallel), which is not the board's behaviour; see the comment in
 
 On a machine that already runs hfim (another template, such as Nezha):
 
-    hfim update                             # 1.11.10 or later
+    hfim update                             # 1.11.12 or later
     hfim sim update hfim-sim-qemu           # pulls it and rebuilds QEMU with the fix
     hfim init polarfire-zephyr ~/my-polarfire-campaigns
 
@@ -170,8 +170,10 @@ memory every hart shares, so `target_core` makes no difference to the
 memory campaigns, except where the memory is a hart's own:
 `zephyr_pi_isr_stacks` and `zephyr_pi_idle_threads` target Zephyr's
 per-CPU interrupt stacks and idle threads with `memory_per_core: true`,
-and each fault lands in the slice of the U54 it draws (Zephyr's CPU i is
-U54_(i+1), since it boots on U54_1). The point where the fault is injected is drawn among all
+and each fault lands in the slice of the U54 it draws. The benchmarks
+publish Zephyr's CPU-to-hart map in `fim_cpu_hart`
+(`benchmarks/common/fim_zephyr.c`), so the slice follows the U54 even if
+Zephyr booted on another one. The point where the fault is injected is drawn among all
 four U54s' executions whatever `target_core` is: `target_core` picks the
 hart whose registers take the flip at that moment.
 
