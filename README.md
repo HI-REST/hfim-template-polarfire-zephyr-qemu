@@ -25,7 +25,7 @@ cores and shared kernel objects.
 
 | Piece | How | Why |
 |---|---|---|
-| hfim-core 1.11.7 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
+| hfim-core 1.11.10 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
 | hfim-sim-qemu 9.2.3, commit `c8df0f3` or later | `hfim sim install`, or `hfim sim update` if you have it | QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin |
 | Docker | your distribution | the toolchain image the benchmarks are built in |
 
@@ -59,7 +59,7 @@ parallel), which is not the board's behaviour; see the comment in
 
 On a machine that already runs hfim (another template, such as Nezha):
 
-    hfim update                             # 1.11.7 or later
+    hfim update                             # 1.11.10 or later
     hfim sim update hfim-sim-qemu           # pulls it and rebuilds QEMU with the fix
     hfim init polarfire-zephyr ~/my-polarfire-campaigns
 
@@ -134,6 +134,8 @@ warns about it on every multicore campaign); the observables are.
 | `zephyr_pi_register_random` | GPRs of any U54, drawn per injection |
 | `zephyr_pi_register_some` | GPRs of U54_1 or U54_3, drawn per injection |
 | `zephyr_pi_register_harts` | the same as `zephyr_pi_register`, on each U54 in turn (batch) |
+| `zephyr_pi_isr_stacks` | each U54's interrupt stack, drawn per injection |
+| `zephyr_pi_idle_threads` | each U54's idle thread (`k_thread`), drawn per injection |
 | `zephyr_pktqueue_headers` | the 240000 header bytes |
 | `zephyr_pktqueue_queues` | `sender[]`, the queues' head, tail and count |
 | `zephyr_pktqueue_mutex` | `sender_queue_mtx[]`, the queues' `k_mutex` objects |
@@ -165,7 +167,11 @@ split by U54 afterwards.
 To get one result directory per hart instead, run a batch with one entry
 per `target_core` (`zephyr_pi_register_harts`). A memory fault lands in
 memory every hart shares, so `target_core` makes no difference to the
-memory campaigns. The point where the fault is injected is drawn among all
+memory campaigns, except where the memory is a hart's own:
+`zephyr_pi_isr_stacks` and `zephyr_pi_idle_threads` target Zephyr's
+per-CPU interrupt stacks and idle threads with `memory_per_core: true`,
+and each fault lands in the slice of the U54 it draws (Zephyr's CPU i is
+U54_(i+1), since it boots on U54_1). The point where the fault is injected is drawn among all
 four U54s' executions whatever `target_core` is: `target_core` picks the
 hart whose registers take the flip at that moment.
 
