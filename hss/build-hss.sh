@@ -45,6 +45,13 @@ git apply "$HERE/fim-qemu-boot-minimal.patch" \
     || { echo "FAIL: fim-qemu-boot-minimal.patch does not apply to $HSS_BASE"; exit 1; }
 echo "applied: fim-qemu-boot-minimal.patch"
 
+# The tree ships prebuilt .dtb files that make thinks depend on their .dts,
+# and services/opensbi/Makefile stops with "Rebuilding the DTB is not
+# supported" when a .dts is newer. A fresh checkout writes both within the
+# same moment, so which one comes out newer is down to timing: a build
+# failed on one benchmark and passed on the next. Make every .dtb newer.
+find . -name '*.dtb' -exec touch {} +
+
 cp "$HERE/hss.config" .config
 
 make BOARD=mpfs-icicle-kit -j"$(nproc)"
