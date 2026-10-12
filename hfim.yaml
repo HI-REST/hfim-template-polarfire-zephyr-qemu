@@ -31,8 +31,9 @@ board: board.yaml
 # Docker is all a machine needs. See README.md "Build".
 build: tools/build_all.sh
 # What else the build reads, besides benchmarks/<name>/: hfim run rebuilds
-# a benchmark when any of these changed since it was built (a fix to the
-# shared fim code, the Zephyr config, the HSS patch, the build itself).
+# a benchmark when the content of any of these changed since it was built
+# (a fix to the shared fim code, the Zephyr config, the HSS patch, the
+# build itself).
 build_inputs:
   - benchmarks/common
   - zephyr
@@ -40,6 +41,26 @@ build_inputs:
   - tools/build_all.sh
   - tools/Dockerfile.build
   - tools/make_gpt_image.py
+
+# The compilers, by what they are (hfim-core phase AS, decision 18). With
+# ZEPHYR_BASE unset the build runs in the image tools/Dockerfile.build
+# defines, identified by that file's content. With ZEPHYR_BASE set it runs
+# on this machine's own toolchain, identified by the items below: the
+# compilers by their binaries, Zephyr by its commit, west by its version.
+# Their install paths never count, so two machines with the same toolchain
+# share their builds' identity. A native build needs every variable named
+# here (ZEPHYR_SDK_INSTALL_DIR too); one that is missing is refused.
+toolchain:
+  image: tools/Dockerfile.build
+  native_when: ZEPHYR_BASE
+  native:
+    binaries:
+      - ${XPACK_CC_DIR}/riscv-none-elf-gcc
+      - ${ZEPHYR_SDK_INSTALL_DIR}/riscv64-zephyr-elf/bin/riscv64-zephyr-elf-gcc
+    git:
+      - ${ZEPHYR_BASE}
+    commands:
+      - ${ZEPHYR_PYTHON} -m west --version
 
 # Where the bulk of a campaign goes. The small tier stays in git; see
 # .gitignore. Uncomment and point at your own store.
