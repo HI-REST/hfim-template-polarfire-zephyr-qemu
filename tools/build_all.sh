@@ -89,6 +89,12 @@ ninja -C "$ZEPHYR_BUILD"
 ENTRY="$(LC_ALL=C readelf -h "$ZEPHYR_BUILD/zephyr/zephyr.elf" | awk '/Entry point/{print $NF}')"
 [ "$ENTRY" = "0x80000000" ] || { echo "FAIL: unexpected Zephyr entry point $ENTRY (expected 0x80000000, the SMP board's own unmodified default)"; exit 1; }
 cp "$ZEPHYR_BUILD/zephyr/zephyr.elf" "$WORKDIR/zephyr.elf"
+# Zephyr leaves links into ZEPHYR_BASE (misc/generated/syscalls_links).
+# Built in the Build Image they point at its /opt/zephyr, which the host
+# does not have, so whatever copies this build directory on the host
+# (hfim keeps a Server Build in its Workspace) finds them dangling. They
+# serve only the compile; the cmake -B above makes them again next time.
+find "$ZEPHYR_BUILD" -type l -lname "$ZEPHYR_BASE/*" -delete
 echo "built: $WORKDIR/zephyr.elf (entry $ENTRY)"
 
 echo "=== 2/5: HSS (upstream clone + FIM patches, no payload embedded yet) ==="
