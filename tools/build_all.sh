@@ -125,6 +125,16 @@ if [ ! -x "$GEN_DIR/hss-payload-generator" ]; then
         make -C "$WORKDIR/elfutils-0.191/lib" -j"$(nproc)"
         make -C "$WORKDIR/elfutils-0.191/libelf" -j"$(nproc)"
     fi
+    # Upstream copies descriptor structs whole, uninitialized padding
+    # included, into the boot image: the same ELF gave another image on
+    # every run. The patch zeroes each descriptor and fills it field by
+    # field. Stage 2 reset the HSS tree, so it applies cleanly here.
+    ( cd "$WORKDIR/hss-src/hss" && \
+      if git apply --reverse --check "$ROOT/hss/payload-generator-zero-padding.patch" 2>/dev/null; then
+          echo "already applied: payload-generator-zero-padding.patch"
+      else
+          git apply "$ROOT/hss/payload-generator-zero-padding.patch"
+      fi )
     make -C "$GEN_DIR" clean
     make -C "$GEN_DIR" \
         HOST_INCLUDES="-I$WORKDIR/yaml-install/include -I$WORKDIR/elfutils-0.191/libelf" \

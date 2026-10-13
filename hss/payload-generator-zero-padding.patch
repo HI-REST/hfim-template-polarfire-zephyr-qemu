@@ -1,0 +1,63 @@
+diff --git a/tools/hss-payload-generator/generate_payload.c b/tools/hss-payload-generator/generate_payload.c
+index 0971cdc9..81284f63 100644
+--- a/tools/hss-payload-generator/generate_payload.c
++++ b/tools/hss-payload-generator/generate_payload.c
+@@ -225,13 +225,8 @@ static void generate_chunks(FILE *pFileOut)
+ 	}
+ 
+ 	// terminating sentinel
+-	struct HSS_BootChunkDesc bootChunk = {
+-		.owner = 0u,
+-		.loadAddr = 0u,
+-		.execAddr = 0u,
+-		.size = 0u,
+-		.crc32 = 0u
+-	};
++	struct HSS_BootChunkDesc bootChunk;
++	memset(&bootChunk, 0, sizeof(bootChunk));
+ 
+ 	fwrite((char *)&bootChunk, sizeof(struct HSS_BootChunkDesc), 1, pFileOut);
+ 	if (ferror(pFileOut) || feof(pFileOut)) {
+@@ -274,11 +269,8 @@ static void generate_ziChunks(FILE *pFileOut)
+ 	}
+ 
+ 	// terminating sentinel
+-	struct HSS_BootZIChunkDesc ziChunk = {
+-		.owner = 0u,
+-		.execAddr = 0u,
+-		.size = 0u
+-	};
++	struct HSS_BootZIChunkDesc ziChunk;
++	memset(&ziChunk, 0, sizeof(ziChunk));
+ 
+ 	fwrite((char *)&ziChunk, sizeof(struct HSS_BootZIChunkDesc), 1, pFileOut);
+ 	if (ferror(pFileOut) || feof(pFileOut)) {
+@@ -530,8 +522,15 @@ size_t generate_add_chunk(struct HSS_BootChunkDesc chunk, void *pBuffer)
+ 			chunkTable = tmpPtr;
+ 		}
+ 
++		/* Field by field over a zeroed entry: a struct copy carries the
++		 * caller's uninitialized padding into the payload, which then
++		 * differs from build to build. */
+ 		memset(&chunkTable[numChunks-1], 0, sizeof(struct chunkTableEntry));
+-		chunkTable[numChunks-1].chunk = chunk;
++		chunkTable[numChunks-1].chunk.owner = chunk.owner;
++		chunkTable[numChunks-1].chunk.loadAddr = chunk.loadAddr;
++		chunkTable[numChunks-1].chunk.execAddr = chunk.execAddr;
++		chunkTable[numChunks-1].chunk.size = chunk.size;
++		chunkTable[numChunks-1].chunk.crc32 = chunk.crc32;
+ 		chunkTable[numChunks-1].pBuffer = pBuffer;
+ 
+ 		debug_printf(4, "chunk: execAddr = 0x%.16" PRIx64 ", size = 0x%.16" PRIx64 ", CRC32=%x\n",
+@@ -559,7 +558,10 @@ size_t generate_add_ziChunk(struct HSS_BootZIChunkDesc ziChunk)
+ 		ziChunkTable = tmpPtr;
+ 	}
+ 
+-	ziChunkTable[numZIChunks-1].ziChunk = ziChunk;
++	memset(&ziChunkTable[numZIChunks-1], 0, sizeof(struct ziChunkTableEntry));
++	ziChunkTable[numZIChunks-1].ziChunk.owner = ziChunk.owner;
++	ziChunkTable[numZIChunks-1].ziChunk.execAddr = ziChunk.execAddr;
++	ziChunkTable[numZIChunks-1].ziChunk.size = ziChunk.size;
+ 
+ 	debug_printf(4, "ziChunk: execAddr = 0x%.16" PRIx64 ", size = 0x%.16" PRIx64 "\n",
+ 		ziChunk.execAddr, ziChunk.size);
