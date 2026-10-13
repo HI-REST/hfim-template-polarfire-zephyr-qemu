@@ -71,8 +71,10 @@ mkdir -p "$WORKDIR"
 # payload generator stores) gives every checkout and every Server
 # Workspace its own Golden of the same program. Every compile maps this
 # repository's root to ".", and the payload generator runs inside
-# WORKDIR with relative file names.
-PREFIX_MAP="-ffile-prefix-map=$ROOT=."
+# WORKDIR with relative file names. The assembler does not read gcc's
+# -ffile-prefix-map, so the .S files' DWARF (crt.S, vector.S, ...) needs
+# its own --debug-prefix-map.
+PREFIX_MAP="-ffile-prefix-map=$ROOT=. -Wa,--debug-prefix-map=$ROOT=."
 
 echo "=== 1/5: Zephyr SMP build ($SAMPLE_DIR) ==="
 ZEPHYR_BUILD="$WORKDIR/zephyr_build"
