@@ -65,12 +65,22 @@ SAMPLE_DIR="$(cd "$1" && pwd)"
 WORKDIR="${2:-$ROOT/build/$(basename "$SAMPLE_DIR")}"
 mkdir -p "$WORKDIR"
 
+# The three outputs must not depend on where this repository sits: hfim
+# keys a Golden by their content, so a build directory written into them
+# (DWARF paths, __FILE__ in the HSS asserts, the payload file names the
+# payload generator stores) gives every checkout and every Server
+# Workspace its own Golden of the same program. Every compile maps this
+# repository's root to ".", and the payload generator runs inside
+# WORKDIR with relative file names.
+PREFIX_MAP="-ffile-prefix-map=$ROOT=."
+
 echo "=== 1/5: Zephyr SMP build ($SAMPLE_DIR) ==="
 ZEPHYR_BUILD="$WORKDIR/zephyr_build"
 cmake -B "$ZEPHYR_BUILD" -S "$SAMPLE_DIR" -GNinja \
     -DBOARD=mpfs_icicle/polarfire/smp \
     -DPython3_EXECUTABLE="$ZEPHYR_PYTHON" \
     -DEXTRA_CONF_FILE="$ROOT/zephyr/smp_4cpu.conf" \
+    -DEXTRA_CFLAGS="$PREFIX_MAP" -DEXTRA_AFLAGS="$PREFIX_MAP" \
     ${ZEPHYR_MODULES+"-DZEPHYR_MODULES=$ZEPHYR_MODULES"}
 ninja -C "$ZEPHYR_BUILD"
 
@@ -80,8 +90,17 @@ cp "$ZEPHYR_BUILD/zephyr/zephyr.elf" "$WORKDIR/zephyr.elf"
 echo "built: $WORKDIR/zephyr.elf (entry $ENTRY)"
 
 echo "=== 2/5: HSS (upstream clone + FIM patches, no payload embedded yet) ==="
-CROSS="$XPACK_CC_DIR" bash "$ROOT/hss/build-hss.sh" "$WORKDIR/hss-src" \
-    > "$WORKDIR/hss_stage1.log" 2>&1 || true
+# The HSS Makefiles take no extra flags, so the compiler they find first
+# on PATH adds the prefix map.
+REPRO_DIR="$WORKDIR/gcc-repro"
+mkdir -p "$REPRO_DIR"
+cat > "$REPRO_DIR/riscv-none-elf-gcc" <<EOF
+#!/bin/bash
+exec "$XPACK_CC_DIR/riscv-none-elf-gcc" $PREFIX_MAP "\$@"
+EOF
+chmod +x "$REPRO_DIR/riscv-none-elf-gcc"
+PATH="$REPRO_DIR:$XPACK_CC_DIR:$PATH" CROSS="$REPRO_DIR" bash "$ROOT/hss/build-hss.sh" \
+    "$WORKDIR/hss-src" > "$WORKDIR/hss_stage1.log" 2>&1 || true
 # Same expected first-pass failure as the baremetal template: the build
 # system wants boards/*/payload.o to already exist. Step 4 supplies it.
 grep -q "payload.o" "$WORKDIR/hss_stage1.log" \
@@ -131,9 +150,9 @@ cat > "$WORKDIR/dummy_payload.yaml" <<EOF
 set-name: "FIM-Zephyr-Dummy"
 hart-entry-points: {u54_1: "$DUMMY_START"}
 payloads:
-  $WORKDIR/dummy_payload.bin: {exec-addr: "$DUMMY_START", owner-hart: u54_1, priv-mode: prv_m}
+  dummy_payload.bin: {exec-addr: "$DUMMY_START", owner-hart: u54_1, priv-mode: prv_m}
 EOF
-"$GEN_DIR/hss-payload-generator" -c "$WORKDIR/dummy_payload.yaml" "$WORKDIR/dummy_payload.bin.out"
+( cd "$WORKDIR" && "$GEN_DIR/hss-payload-generator" -c dummy_payload.yaml dummy_payload.bin.out )
 
 HSS_TREE="$WORKDIR/hss-src/hss"
 mkdir -p "$HSS_TREE/build/boards/mpfs-icicle-kit"
@@ -160,7 +179,7 @@ for a in "\$@"; do
     *) ARGS+=("\$a") ;;
   esac
 done
-exec "$XPACK_CC_DIR/riscv-none-elf-gcc" -Wno-error=array-bounds -Wno-error=stringop-overflow "\${ARGS[@]}"
+exec "$XPACK_CC_DIR/riscv-none-elf-gcc" $PREFIX_MAP -Wno-error=array-bounds -Wno-error=stringop-overflow "\${ARGS[@]}"
 EOF
 chmod +x "$SHIM_DIR/riscv-none-elf-gcc"
 
@@ -191,9 +210,9 @@ cat > "$WORKDIR/zephyr_boot.yaml" <<EOF
 set-name: "FIM-Zephyr-SMP"
 hart-entry-points: {u54_1: "0x80000000", u54_2: "0x80000000", u54_3: "0x80000000", u54_4: "0x80000000"}
 payloads:
-  $WORKDIR/zephyr.elf: {exec-addr: "0x80000000", owner-hart: u54_1, secondary-hart: u54_2, secondary-hart: u54_3, secondary-hart: u54_4, priv-mode: prv_m, skip-opensbi: true}
+  zephyr.elf: {exec-addr: "0x80000000", owner-hart: u54_1, secondary-hart: u54_2, secondary-hart: u54_3, secondary-hart: u54_4, priv-mode: prv_m, skip-opensbi: true}
 EOF
-"$GEN_DIR/hss-payload-generator" -c "$WORKDIR/zephyr_boot.yaml" "$WORKDIR/zephyr_boot.bin"
+( cd "$WORKDIR" && "$GEN_DIR/hss-payload-generator" -c zephyr_boot.yaml zephyr_boot.bin )
 echo "built: $WORKDIR/zephyr_boot.bin (Zephyr boot image for the GPT partition)"
 
 echo "=== 5/5: GPT disk image ==="

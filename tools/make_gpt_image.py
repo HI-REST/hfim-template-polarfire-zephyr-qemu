@@ -38,6 +38,11 @@ def guid_to_mixed_endian_bytes(u: uuid.UUID) -> bytes:
     return struct.pack("<IHH", *struct.unpack(">IHH", b[0:8])) + b[8:16]
 
 
+def zlib_hex(data: bytes) -> str:
+    """A stable name for the boot image: its length and its CRC-32."""
+    return f"{len(data)}-{zlib.crc32(data) & 0xFFFFFFFF:08x}"
+
+
 def build_image(boot_image_path: str, out_path: str):
     with open(boot_image_path, "rb") as f:
         boot_image = f.read()
@@ -51,8 +56,12 @@ def build_image(boot_image_path: str, out_path: str):
     backup_entries_lba = IMAGE_SECTORS - 1 - entries_sectors
     backup_header_lba = IMAGE_SECTORS - 1
 
-    disk_guid = uuid.uuid4()
-    part_guid = uuid.uuid4()
+    # Named from the boot image, not drawn at random: hfim keys a Golden
+    # by the image's content, so a random GUID gave every build of the
+    # same program its own Golden. The HSS looks the partition up by its
+    # type GUID, never by these two.
+    disk_guid = uuid.uuid5(uuid.NAMESPACE_OID, "hfim-gpt-disk/" + zlib_hex(boot_image))
+    part_guid = uuid.uuid5(uuid.NAMESPACE_OID, "hfim-gpt-part/" + zlib_hex(boot_image))
 
     entry = struct.pack(
         "<16s16sQQQ72s",
