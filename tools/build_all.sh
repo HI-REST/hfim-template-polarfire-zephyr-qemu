@@ -38,13 +38,18 @@ if [ -z "${ZEPHYR_BASE:-}" ]; then
              "ZEPHYR_PYTHON and XPACK_CC_DIR to a toolchain of your own."; exit 1; }
     TAG="$( (sha256sum "$HERE/Dockerfile.build" 2>/dev/null || shasum -a 256 "$HERE/Dockerfile.build") | cut -c1-12)"
     IMAGE="hfim-polarfire-zephyr-build:$TAG"
-    if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-        echo "=== building the toolchain image $IMAGE (once; several minutes) ==="
-        docker build -t "$IMAGE" -f "$HERE/Dockerfile.build" "$HERE"
+    # linux/amd64 on every host, emulated on an arm64 one (Apple Silicon):
+    # the image is identified by this Dockerfile alone, so the compilers in
+    # it must be the same binaries wherever it is built, or one Build
+    # Identity would stand for two different toolchains.
+    PLATFORM=linux/amd64
+    if [ "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$IMAGE" 2>/dev/null)" != "$PLATFORM" ]; then
+        echo "=== building the toolchain image $IMAGE for $PLATFORM (once; several minutes) ==="
+        docker build --platform "$PLATFORM" -t "$IMAGE" -f "$HERE/Dockerfile.build" "$HERE"
     fi
     ARGS=()
     for a in "$@"; do ARGS+=("$(cd "$(dirname "$a")" 2>/dev/null && pwd)/$(basename "$a")"); done
-    exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
+    exec docker run --rm --platform "$PLATFORM" -u "$(id -u):$(id -g)" -e HOME=/tmp \
         -v "$ROOT:$ROOT" -w "$ROOT" "$IMAGE" "$HERE/build_all.sh" ${ARGS[@]+"${ARGS[@]}"}
 fi
 

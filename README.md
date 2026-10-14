@@ -87,7 +87,10 @@ by hand:
 `riscv-none-elf-gcc` the HSS build names. It builds them into a Docker
 image the first time (`tools/Dockerfile.build`: Zephyr `d1978d9a35e`
 without west modules, SDK 0.16.8's riscv64 toolchain, xPack 12.1.0-2;
-several minutes, once) and runs itself there. To use a toolchain of your
+several minutes, once) and runs itself there. The image is `linux/amd64`
+on every machine: on an arm64 one (a Mac with Apple Silicon) Docker
+emulates it, which is slower but gives the same compilers, so a benchmark
+builds the same way on a laptop and on a Server. To use a toolchain of your
 own instead, set all three:
 
     export ZEPHYR_BASE=/path/to/zephyr
