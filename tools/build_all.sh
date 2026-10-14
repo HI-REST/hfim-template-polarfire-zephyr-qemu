@@ -214,6 +214,16 @@ echo "tries does not fit the 128 KiB eNVM and is not used, so its errors there a
 ( cd "$HSS_TREE" && \
   PATH="$SHIM_DIR:$XPACK_CC_DIR:$PATH" CROSS="$SHIM_DIR" \
   make BOARD=mpfs-icicle-kit -j"$(nproc)" ) > "$WORKDIR/hss_relink.log" 2>&1 || true
+# Under emulation (this image on an arm64 host) GCC's LTO step cannot write
+# to make's jobserver and the link stops ("write jobserver: Bad file
+# descriptor"); the objects are all built by then. Link once more without
+# the jobserver. The LTO output does not depend on how many jobs ran it.
+if [ ! -f "$HSS_TREE/build/hss-l2scratch.elf" ] && grep -q "write jobserver" "$WORKDIR/hss_relink.log"; then
+    echo "linking the HSS again without make's jobserver (log: $WORKDIR/hss_relink_j1.log)"
+    ( cd "$HSS_TREE" && \
+      PATH="$SHIM_DIR:$XPACK_CC_DIR:$PATH" CROSS="$SHIM_DIR" \
+      make BOARD=mpfs-icicle-kit -j1 hss-l2scratch.elf ) > "$WORKDIR/hss_relink_j1.log" 2>&1 || true
+fi
 [ -f "$HSS_TREE/build/hss-l2scratch.elf" ] || { echo "FAIL: hss-l2scratch.elf not built"; exit 1; }
 HSS_ENTRY="$(LC_ALL=C readelf -h "$HSS_TREE/build/hss-l2scratch.elf" | awk '/Entry point/{print $NF}')"
 # FIM starts every hart at this entry (it reads e_entry from the ELF), so
