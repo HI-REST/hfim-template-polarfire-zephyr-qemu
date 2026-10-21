@@ -4,7 +4,11 @@
 # The benchmark is a Zephyr app under benchmarks/<name>/ that follows the
 # hfim contract (see benchmarks/zephyr_pi): fim_init() where the measured
 # work starts, fim_exit(code) where it ends (1 = its own check caught a
-# fault), and a fim.yaml naming its observable_outputs. Build it with
+# fault). A benchmark directory holds code only: what its campaigns share
+# (the benchmark, its build outputs, the observable_outputs a correct run
+# produces) goes in campaigns/<name>/<name>.yaml, as in
+# campaigns/zephyr_pi/zephyr_pi.yaml, and every campaign of it includes
+# that file. Build it with
 #   tools/build_all.sh benchmarks/<name> build/<name>
 # and run the campaign with
 #   hfim run campaigns/<this file> --workers 8
@@ -13,21 +17,15 @@
 campaign_name: "<FILL: unique, names the results/ subdirectory>"
 description: "<FILL: one line, what fault on what target>"
 
-benchmark: "<FILL: the benchmarks/ directory name>"
-# Symbols only: the SD image below is what boots.
-elf_path: "build/<FILL>/zephyr.elf"
-firmware_path: "build/<FILL>/hss-l2scratch.elf"
-sd_image_path: "build/<FILL>/zephyr_sd.img"
-# Zephyr's console is MMUART1, a different UART from the HSS's. Each QEMU
-# writes its own copy, so parallel workers never share it.
-guest_uart_serial: "results/guest_uart.log"
+# The benchmark's shared file, then the board's (the U54 cluster, the
+# guest console, the crash text). A key stated below wins over both.
+include: ["<FILL>/<FILL>.yaml", shared/icicle.yaml]
 
 # QEMU, gdb and the icount plugin come from the simulator package
 # hfim.yaml pins (it carries the SD fix board.yaml requires); the QEMU
 # machine, its memory and its 5 harts come from board.yaml. State any of
 # them here only to run differently on purpose.
 
-target_cluster: 1           # 1 = the U54 cluster (0 is the E51)
 target_core: random         # which U54 a register fault hits: 0-3 (= TRM
                             # harts 1-4), a list like [0, 2] to draw from,
                             # or random (any U54, the default)
@@ -51,9 +49,6 @@ memory_access_size: 8
 # target_registers: ["<FILL>"]
 
 fault_model: "single_bit_flip"
-
-# Zephyr prints this and halts the CPU on an unhandled exception.
-crash_patterns: ["ZEPHYR FATAL ERROR"]
 
 timeout: 30
 output_dir: "results/<FILL: same as campaign_name>"

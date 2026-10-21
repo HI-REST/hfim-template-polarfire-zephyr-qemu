@@ -6,12 +6,7 @@
 campaign_name: "zephyr_pktqueue_headers"
 description: "memory SEU into the packet headers, Zephyr SMP pktqueue"
 
-benchmark: "zephyr_pktqueue"
-elf_path: "build/zephyr_pktqueue/zephyr.elf"
-firmware_path: "build/zephyr_pktqueue/hss-l2scratch.elf"
-sd_image_path: "build/zephyr_pktqueue/zephyr_sd.img"
-guest_uart_serial: "results/guest_uart.log"
-target_cluster: 1
+include: [zephyr_pktqueue/zephyr_pktqueue.yaml, shared/icicle.yaml]
 target_core: 0
 
 seed: 1234
@@ -30,9 +25,8 @@ memory_access_size: 8
 
 fault_model: "single_bit_flip"
 
-# The run ends at fim_exit; the observables in benchmarks/zephyr_pktqueue/fim.yaml
-# are compared with the golden there.
-crash_patterns: ["ZEPHYR FATAL ERROR"]
+# The run ends at fim_exit; the observables in zephyr_pktqueue/zephyr_pktqueue.yaml are
+# compared with the golden there.
 
 timeout: 30
 output_dir: "results/zephyr_pktqueue_headers"

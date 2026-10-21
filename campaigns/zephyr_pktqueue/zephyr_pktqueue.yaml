@@ -1,0 +1,26 @@
+# What every campaign of zephyr_pktqueue shares: which benchmark, the files
+# its build leaves, and what a correct run produces. The campaigns of
+# zephyr_pktqueue include this file; see
+# benchmarks/zephyr_pktqueue/src/main.c.
+#
+# Built by tools/build_all.sh (Zephyr's own west/cmake build, then the HSS
+# and the SD image), the build command hfim.yaml names.
+
+benchmark: "zephyr_pktqueue"
+# Symbols only: the SD image below is what boots.
+elf_path: "build/zephyr_pktqueue/zephyr.elf"
+firmware_path: "build/zephyr_pktqueue/hss-l2scratch.elf"
+sd_image_path: "build/zephyr_pktqueue/zephyr_sd.img"
+
+# Read at fim_exit and compared with the golden. The headers end the run
+# with their CRC fields zeroed by the workers, the same in every correct
+# run whatever order the threads took them in; received[] is how many
+# arrived in each receiver queue. The program's own check (fim_exit(1))
+# is the detected class.
+observable_outputs:
+  comparison: "exact"
+  variables:
+    - name: "headers"
+      type: "uint8_t[240000]"   # 2 queues x 5000 headers x 24 bytes
+    - name: "received"
+      type: "int[2]"

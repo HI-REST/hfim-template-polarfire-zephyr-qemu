@@ -106,8 +106,8 @@ boots, into `build/<benchmark>/`.
 
 Both are Zephyr's own SMP samples turned into hfim benchmarks: they call
 `fim_init()` where the measured work starts and `fim_exit(code)` where it
-ends (`benchmarks/common/fim_zephyr.c`), and name their result as
-observables in their `fim.yaml`. PolarFire under QEMU has no exit device,
+ends (`benchmarks/common/fim_zephyr.c`); `campaigns/<benchmark>/<benchmark>.yaml`
+names their result as observables. PolarFire under QEMU has no exit device,
 so `fim_exit` only loops: FIM stops at it, reads the observables and takes
 its argument as the exit code.
 
@@ -225,9 +225,14 @@ Reading them:
 ## Layout
 
 - `benchmarks/`: `zephyr_pi`, `zephyr_pktqueue`, and `common/` with
-  `fim_init`/`fim_exit`.
+  `fim_init`/`fim_exit`. Code and its build files only.
 - `campaigns/`: the campaigns above, and `TEMPLATE.yaml.example` for a
-  new one.
+  new one. Each campaign file holds its experiment (seed, injections,
+  target, fault model, timeout) and includes two shared files:
+  `<benchmark>/<benchmark>.yaml` (the benchmark, its build outputs and its
+  observables) and `shared/icicle.yaml` (the U54 cluster, the guest
+  console and the crash text). The file you run wins over what it
+  includes, and the first file of an `include:` list over the next.
 - `tools/build_all.sh`: Zephyr, HSS, boot image and SD image.
 - `tools/make_gpt_image.py`: the GPT image, sized and typed the way the
   QEMU SD model and the HSS's `GPT_FindBootSectorIndex()` need it.
@@ -254,8 +259,10 @@ or `qemu-patch/README.md`:
 ## A new benchmark
 
 Copy `benchmarks/zephyr_pi` as a starting point: `fim_init()` and
-`fim_exit()` from `benchmarks/common`, the result in a global named in
-`fim.yaml`'s `observable_outputs`, and a deterministic input. Build it
-with `./tools/build_all.sh benchmarks/<name> build/<name>`, then copy
-`campaigns/TEMPLATE.yaml.example`. Check every symbol against the built
-ELF, not the source.
+`fim_exit()` from `benchmarks/common`, the result in a global, and a
+deterministic input. Build it with
+`./tools/build_all.sh benchmarks/<name> build/<name>`. Copy
+`campaigns/zephyr_pi/zephyr_pi.yaml` to `campaigns/<name>/<name>.yaml`
+and name the benchmark, its build outputs and that global under
+`observable_outputs`; then copy `campaigns/TEMPLATE.yaml.example` for each
+campaign. Check every symbol against the built ELF, not the source.

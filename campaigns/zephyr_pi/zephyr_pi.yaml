@@ -1,0 +1,19 @@
+# What every campaign of zephyr_pi shares: which benchmark, the files its
+# build leaves, and what a correct run produces. The campaigns of
+# zephyr_pi include this file; see benchmarks/zephyr_pi/src/main.c.
+#
+# Built by tools/build_all.sh (Zephyr's own west/cmake build, then the HSS
+# and the SD image), the build command hfim.yaml names.
+
+benchmark: "zephyr_pi"
+# Symbols only: the SD image below is what boots.
+elf_path: "build/zephyr_pi/zephyr.elf"
+firmware_path: "build/zephyr_pi/hss-l2scratch.elf"
+sd_image_path: "build/zephyr_pi/zephyr_sd.img"
+
+# Read at fim_exit and compared with the golden: the 16 results.
+observable_outputs:
+  comparison: "exact"
+  variables:
+    - name: "th_buffer"
+      type: "uint8_t[3856]"     # 16 x (240 digits + NUL)

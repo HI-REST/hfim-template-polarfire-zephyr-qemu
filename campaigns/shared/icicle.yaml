@@ -1,0 +1,15 @@
+# What every campaign on this board shares: the Icicle Kit's U54 cluster,
+# the guest console and how a Zephyr crash reads. Each campaign includes
+# this file; the machine itself (QEMU machine, memory, harts) comes from
+# board.yaml. A key a campaign states itself wins over the same key here.
+
+# Zephyr's console is MMUART1, a different UART from the HSS's. Each QEMU
+# writes its own copy, so parallel workers never share it.
+guest_uart_serial: "results/guest_uart.log"
+
+# 1 = the U54 cluster (0 is the E51). Which U54 a fault hits is each
+# campaign's own target_core.
+target_cluster: 1
+
+# Zephyr prints this and halts the CPU on an unhandled exception.
+crash_patterns: ["ZEPHYR FATAL ERROR"]
