@@ -80,6 +80,22 @@ mkdir -p "$WORKDIR"
 # -ffile-prefix-map, so the .S files' DWARF (crt.S, vector.S, ...) needs
 # its own --debug-prefix-map.
 PREFIX_MAP="-ffile-prefix-map=$ROOT=. -Wa,--debug-prefix-map=$ROOT=."
+# The Zephyr tree, the Zephyr SDK and the xPack compiler sit outside this
+# repository in the native form, wherever their owner installed them, and
+# their paths reach the DWARF too. Each maps to a fixed name; a later map
+# wins where trees nest, so these come after the repository's.
+_map_out() {  # _map_out <dir> <name>
+    [ -n "$1" ] && [ -d "$1" ] || return 0
+    local d; d="$(cd "$1" && pwd)"
+    PREFIX_MAP="$PREFIX_MAP -ffile-prefix-map=$d=$2 -Wa,--debug-prefix-map=$d=$2"
+}
+_map_out "$ZEPHYR_BASE" zephyr
+_map_out "${ZEPHYR_SDK_INSTALL_DIR:-}" zephyr-sdk
+_map_out "$XPACK_CC_DIR/.." xpack
+# Nothing time-dependent either: anything that stamps a date reads
+# SOURCE_DATE_EPOCH, here the time of this repository's last commit.
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || echo 0)}"
+export LC_ALL=C TZ=UTC
 
 echo "=== 1/5: Zephyr SMP build ($SAMPLE_DIR) ==="
 ZEPHYR_BUILD="$WORKDIR/zephyr_build"
