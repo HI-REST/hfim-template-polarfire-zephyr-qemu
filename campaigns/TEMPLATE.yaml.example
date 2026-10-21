@@ -22,19 +22,15 @@ sd_image_path: "build/<FILL>/zephyr_sd.img"
 # writes its own copy, so parallel workers never share it.
 guest_uart_serial: "results/guest_uart.log"
 
-# QEMU, gdb and the icount plugin come from the installed simulator
-# package. A QEMU from qemu_path or the toolchain configuration would need
-# the SD fix board.yaml requires, which no QEMU release has.
-simulator: "hfim-sim-qemu@9.2.3"
+# QEMU, gdb and the icount plugin come from the simulator package
+# hfim.yaml pins (it carries the SD fix board.yaml requires); the QEMU
+# machine, its memory and its 5 harts come from board.yaml. State any of
+# them here only to run differently on purpose.
 
-qemu_machine: "microchip-icicle-kit"
-soc: "microchip-icicle-kit"       # multicore validation reads this, not qemu_machine
-num_cores: 5                # E51 + 4 U54, fixed on PolarFire
 target_cluster: 1           # 1 = the U54 cluster (0 is the E51)
 target_core: random         # which U54 a register fault hits: 0-3 (= TRM
                             # harts 1-4), a list like [0, 2] to draw from,
                             # or random (any U54, the default)
-qemu_memory: "2G"           # icicle-kit rejects less than 1.5G
 
 seed: 1234
 num_injections: 100

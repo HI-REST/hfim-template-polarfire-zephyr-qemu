@@ -1,4 +1,4 @@
-# hfim-template-polarfire-zephyr
+# hfim-template-polarfire-zephyr-qemu
 
 Fault injection into Zephyr running SMP on the four U54 cores of a
 Microchip PolarFire SoC, under QEMU, booted the way the silicon boots:
@@ -7,7 +7,7 @@ card and starts the Zephyr image it finds there.
 
 From a machine with hfim and Docker:
 
-    hfim init polarfire-zephyr ~/my-polarfire-campaigns
+    hfim init polarfire-zephyr-qemu ~/my-polarfire-campaigns
     cd ~/my-polarfire-campaigns
     hfim run campaigns/zephyr_pi_register_random.yaml --workers 2
 
@@ -61,7 +61,7 @@ On a machine that already runs hfim (another template, such as Nezha):
 
     hfim update                             # 1.11.12 or later
     hfim sim update hfim-sim-qemu           # pulls it and rebuilds QEMU with the fix
-    hfim init polarfire-zephyr ~/my-polarfire-campaigns
+    hfim init polarfire-zephyr-qemu ~/my-polarfire-campaigns
 
 A repository made with `hfim init` takes this template's later fixes with
 `hfim template update`, run inside it (your campaigns and results stay;

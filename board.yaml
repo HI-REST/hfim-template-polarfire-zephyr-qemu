@@ -10,7 +10,6 @@ board:
   vendor: "Microchip"
   soc: "MPFS250T"
   architecture: "riscv64"
-  qemu_machine: "microchip-icicle-kit"
   notes: >-
     One E51 monitor core plus four U54 application cores. The E51 runs
     the HSS firmware; Zephyr runs SMP on the U54s.
@@ -34,6 +33,12 @@ cpu:
 
 # How hfim-core runs this board under QEMU (fim/utils/board.py).
 emulation:
+  # What this board is to QEMU: the Icicle Kit machine, which brings its
+  # own E51 and U54 CPUs (a firmware boot passes no -cpu), and the memory
+  # it needs (it rejects less than 1.5G). The hart count QEMU starts is the
+  # length of cpu.harts. A campaign may still state its own.
+  qemu_machine: microchip-icicle-kit
+  qemu_memory: 2G
   # The guest clock follows the host (QEMU's default) and the four U54s run
   # in parallel, one host thread each (MTTCG), as on silicon. Zephyr spreads
   # pi's 16 workers 3-5 per U54 that way. With timing: icount QEMU runs the

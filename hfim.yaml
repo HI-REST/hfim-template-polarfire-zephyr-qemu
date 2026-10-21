@@ -1,11 +1,13 @@
 # What this template is, and what it needs to run.
 # `hfim doctor` reads this and tells you what is missing.
 
-template: hfim-template-polarfire-zephyr
-version: 0.1.0
+template: hfim-template-polarfire-zephyr-qemu
+version: 0.2.0
 description: >-
   Microchip PolarFire SoC, Zephyr SMP on the 4 U54 cores, booted by a
-  patched HSS off an SD-card GPT image, on QEMU.
+  patched HSS off an SD-card GPT image, on QEMU: upstream QEMU with the SD
+  fix (hfim-sim-qemu), machine microchip-icicle-kit, whose own E51 and U54
+  CPUs run (a firmware boot passes no -cpu).
 
 # Needs hfim-core 1.11.12: memory_per_core and its CPU-to-hart map
 # (fim_cpu_hart), for the per-U54 memory campaigns. Earlier versions
@@ -14,7 +16,7 @@ description: >-
 # counted in the plugin under Docker, firmware boot at the HSS's own
 # entry, a run that ends at fim_exit on a machine with no exit device,
 # board.yaml's emulation:.
-core: ">=1.11.12,<2"
+core: ">=1.14,<2"
 
 # hfim-sim-qemu 9.2.3, built from its commit c8df0f3 or later: that build
 # carries the SDHCI SDMA fix the HSS's SD boot needs and lists it in its
