@@ -9,30 +9,34 @@ From a machine with hfim and Docker:
 
     hfim init polarfire-zephyr-qemu ~/my-polarfire-campaigns
     cd ~/my-polarfire-campaigns
+    hfim setup
     hfim run campaigns/zephyr_pi_register_random.yaml --workers 2
+
+`hfim setup` installs what `hfim.yaml` pins: `hfim-sim-qemu` 9.2.4 and its
+QEMU fix.
 
 The first `hfim run` builds the benchmark (Zephyr, the HSS and the SD
 card image, in a Docker image this template defines; see Build), takes
 the golden reference, then classifies every injection as masked, sdc,
 detected, crash or timeout. Later runs reuse all three.
 
-The other PolarFire template, `hfim-template-polarfire-u54`, injects into
-a bare-metal loop linked into the HSS itself. This one has a real OS
-between the fault and the result: a scheduler moving threads across four
+Unlike a bare-metal loop linked into the HSS itself, this template has a
+real OS between the fault and the result: a scheduler moving threads across four
 cores and shared kernel objects.
 
 ## What you need
 
 | Piece | How | Why |
 |---|---|---|
-| hfim-core 1.11.12 or later | `hfim update` | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
-| hfim-sim-qemu 9.2.3, commit `c8df0f3` or later | `hfim sim install`, or `hfim sim update` if you have it | QEMU with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin |
+| hfim-core 1.14 or later | `hfim update` (from 1.13 or older: `hfim update v1.14.0`) | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
+| hfim-sim-qemu 9.2.4 | `hfim setup` | QEMU 9.2.4 with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin with its PC-hit trigger |
 | Docker | your distribution | the toolchain image the benchmarks are built in |
 
-Every campaign names `simulator: "hfim-sim-qemu@9.2.3"`. `board.yaml`
-requires the QEMU fix `sdhci-v4-sdma` (`emulation.requires_qemu_patches`),
-and hfim-core refuses to start on a package build that does not list it
-under `qemu_patches`: `hfim sim update` rebuilds it. To run on a QEMU
+`hfim.yaml` pins `hfim-sim-qemu@9.2.4`, and every campaign follows it.
+`board.yaml` requires the QEMU fix `sdhci-v4-sdma`
+(`emulation.requires_qemu_patches`), and hfim-core refuses to start on a
+package that does not list it under `qemu_patches`, as 9.2.3 from its
+release tag does not. To run on a QEMU
 built by hand instead, replace `simulator:` with `qemu_path:` (and
 `gdb_path:`); hfim-core cannot check that QEMU for the fix, and without it
 the HSS never reads the SD card and every run times out.
@@ -40,7 +44,7 @@ the HSS never reads the SD card and every run times out.
 `board.yaml` declares how hfim-core runs this board (`emulation:` and
 `cpu.clusters`): two gdb clusters and no exit device. The U54s run in
 parallel as on silicon (QEMU's MTTCG, five host threads per QEMU), so keep
-`--workers` near the host's cores divided by 3 (24 on 64 cores).
+`--workers` near the host's cores divided by 3 (21 on 64 cores).
 
 Now and then a run never reaches the point drawn for it: 1 in 500 on an
 idle 64-core server, up to 11 in 500 when it was busier. The one examined
@@ -57,19 +61,19 @@ parallel), which is not the board's behaviour; see the comment in
 
 ## Install
 
-On a machine that already runs hfim (another template, such as Nezha):
+Install hfim first ([Install](https://github.com/HI-REST/hfim-docs#install)),
+then:
 
-    hfim update                             # 1.11.12 or later
-    hfim sim update hfim-sim-qemu           # pulls it and rebuilds QEMU with the fix
     hfim init polarfire-zephyr-qemu ~/my-polarfire-campaigns
+    cd ~/my-polarfire-campaigns
+    hfim setup                              # hfim-sim-qemu 9.2.4
 
 A repository made with `hfim init` takes this template's later fixes with
 `hfim template update`, run inside it (your campaigns and results stay;
-nothing is committed for you).
-
-On a machine without hfim, install it first (hfim-docs, "Install"), with
-`hfim sim install` in place of `hfim sim update`. A native (non-Docker)
-hfim-sim-qemu is rebuilt with `git pull` and its `install.sh` instead.
+nothing is committed for you); `hfim setup` then installs what the new pins
+ask for. A repository on 9.2.3 moves to 9.2.4 that way. `hfim setup` builds
+the package's Docker image; with `HFIM_RUNTIME=native` it builds QEMU on
+this machine instead, which needs QEMU's build tools.
 
 ## Build
 
@@ -184,6 +188,9 @@ four U54s' executions whatever `target_core` is: `target_core` picks the
 hart whose registers take the flip at that moment.
 
 ### What they give (2026-10-05, 500 injections each, seed 2026, `--workers 24`)
+
+These ran on QEMU 9.2.3 with the same SD fix, built from hfim-sim-qemu's
+main before it was released as 9.2.4 (QEMU 9.2.4).
 
 | Campaign | masked | sdc | detected | crash | timeout |
 |---|---|---|---|---|---|
