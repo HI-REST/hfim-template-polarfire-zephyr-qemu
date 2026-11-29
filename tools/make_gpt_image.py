@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 HI-REST and the HFIM contributors
+# SPDX-License-Identifier: MIT
 """Build a raw disk image with a GPT partition table containing one
 partition typed as the "BIOS boot partition" GUID the HSS's
 GPT_FindBootSectorIndex() looks for (21686148-6449-6E6F-744E656564454649,

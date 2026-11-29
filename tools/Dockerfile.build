@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 HI-REST and the HFIM contributors
+# SPDX-License-Identifier: MIT
+
 # Everything tools/build_all.sh needs, so a machine with only Docker can
 # build this template's benchmarks. build_all.sh builds this image and
 # runs itself inside it when ZEPHYR_BASE is not set; nobody has to call

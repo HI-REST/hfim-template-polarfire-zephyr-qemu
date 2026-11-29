@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 HI-REST and the HFIM contributors */
+/* SPDX-License-Identifier: MIT */
+
 /* See fim_zephyr.h. noinline keeps both as real symbols in the ELF. */
 #include "fim_zephyr.h"
 

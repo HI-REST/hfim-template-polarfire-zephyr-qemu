@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 HI-REST and the HFIM contributors
+# SPDX-License-Identifier: MIT
 # Rebuild everything a Zephyr-SMP-on-PolarFire campaign needs: the Zephyr
 # kernel itself (forced to 4 cores; NO SRAM relocation - it boots at its
 # own board-file address, 0x80000000), the FIM-patched HSS (which now

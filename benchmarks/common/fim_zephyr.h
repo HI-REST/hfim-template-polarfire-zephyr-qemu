@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 HI-REST and the HFIM contributors */
+/* SPDX-License-Identifier: MIT */
+
 /*
  * The hfim benchmark contract for a Zephyr app on a machine with no exit
  * device (PolarFire under QEMU has no sifive_test).

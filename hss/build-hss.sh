@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 HI-REST and the HFIM contributors
+# SPDX-License-Identifier: MIT
 # Reproducibly build the FIM-patched Microchip HSS that boots Zephyr SMP
 # off a real SD-card/GPT image on PolarFire, under QEMU.
 #
