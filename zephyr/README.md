@@ -8,17 +8,13 @@ build`/`cmake` as extra config, so it applies the same way to any sample.
 
 ## Zephyr needs no relocation - it boots at its own board-file address
 
-An earlier version of this template shipped a devicetree overlay
-relocating Zephyr's SRAM from `0x80000000` to `0x81000000`. **That
-overlay is gone.** It existed to dodge a memory collision with the HSS
-firmware - but the collision was self-inflicted: an earlier version of
-`../hss/` ran the HSS itself from `0x80000000` (DDR), the exact address
-Zephyr's own SMP board file (`mpfs_icicle_smp.dts`, upstream, unmodified)
-correctly uses for `sram1`. Once `../hss/` was fixed to run from L2LIM
-(`0x08000000`, where QEMU actually models real memory for firmware
-outside DDR - see `../hss/PATCH_NOTES.md`) instead of DDR, the collision
-stopped existing and Zephyr needed no changes at all. The SMP board
-file was never wrong; moving the HSS into DDR is what broke it.
+There is no devicetree overlay relocating Zephyr's SRAM. Zephyr's own
+SMP board file (`mpfs_icicle_smp.dts`, upstream, unmodified) uses
+`0x80000000` for `sram1`, and that address is free: `../hss/` runs the
+HSS from L2LIM (`0x08000000`, where QEMU models real memory for firmware
+outside DDR - see `../hss/PATCH_NOTES.md`), not from DDR. An HSS placed
+in DDR would collide with Zephyr there; the board file is not what needs
+changing.
 
 ## smp_4cpu.conf - force real multi-core
 

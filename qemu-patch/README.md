@@ -37,10 +37,9 @@ one on the other):
 - `fim-qemu-sdhci-sdma64-qemu-9.2.3.patch`: upstream QEMU v9.2.3, the
   version hfim-sim-qemu packages. Upstream 9.2.3 has the bug too: without
   the patch the HSS falls back to its built-in dummy payload and the U54
-  ends in `[Fatal]`. With it, the template's campaigns ran on 9.2.3
-  (2026-10-02).
+  ends in `[Fatal]`. With it, the template's campaigns run on 9.2.3.
 - `fim-qemu-sdhci-sdma64.patch`: `github.com/XUANTIE-RV/qemu` branch
-  `xuantie-qemu-9.0`, the lab server's build.
+  `xuantie-qemu-9.0`, the tree hfim-sim-qemu-xuantie builds.
 
 What it does:
 
@@ -55,22 +54,12 @@ What it does:
   normal `SDHC_SYSAD`-only path every other board already uses) as the
   real DMA destination.
 
-## Verified twice, independently, with live traces (not just inference)
+## Verified with traces (not just inference)
 
-This patch's necessity was checked harder than any other fix in this
-template, precisely because "QEMU has a bug" is the kind of claim that's
-easy to get wrong - see the project's own prior history of a QEMU "bug"
-that turned out to be spec-mandated behavior, not a defect. A first
-attempt to test "does the boot still work without this patch" reported
-success without it - but that result turned out to be a build-
-contamination artifact: the meson build tree used for the "unpatched"
-binary had its source root misresolved to the already-patched checkout,
-so the binary tested was never actually unpatched (confirmed via
-`meson-info.json` and `strings` on the binary - the FIM-only trace
-strings this second check added were present in a build that should not
-have had them). A second, genuinely isolated build (independently
-verified `strings`-clean of the patch, source root confirmed pointing at
-an unpatched copy) reproduced the real failure:
+"QEMU has a bug" is an easy claim to get wrong, so this patch's necessity
+is checked on an isolated build whose source root points at an unpatched
+copy (confirmed with `meson-info.json`, and with `strings` showing none
+of the patch's trace strings). That build fails:
 
     FIM-TRACE ADMASYSADDR_LO_WRITE admasysaddr=0x000000000803eab8 dma_type=0
     FIM-TRACE SINGLE_DMA sdmasysad=0x00000000 len=512 read=1 cross4g=0

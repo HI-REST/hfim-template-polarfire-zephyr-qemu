@@ -6,22 +6,15 @@ its boot image there, and launches it - not an embedded payload baked
 into the HSS binary (that is `hfim-template-polarfire-u54`, a different,
 simpler repo).
 
-**This patch set is smaller than an earlier version of this work.** The
-first working boot applied 10 changes across QEMU and the HSS - a mix
-copied from the baremetal template plus more added while chasing this
-SD/GPT path. A full audit (see "What got removed, and why" below)
-confirmed only 5 of those 10 are needed (the pair of L2-layout asserts
-counted as one change, and it split: one assert stays, one went). The
-other 6 existed
-because we moved the HSS to a convenient-but-wrong address (DDR,
-`0x80000000`) instead of its real address (L2-scratchpad SRAM), and then
-kept patching around the collisions and side effects that choice caused.
-Once the HSS was moved to where QEMU actually models real memory for it
-(L2LIM, `0x08000000` - not DDR, and not the HSS's true silicon address
-either, see below), 6 of them turned out to change nothing: reverting
-each of the 5 HSS ones individually and re-booting still reached
-`u54 State Change: [Running] [Running] [Running] [Running]` every time,
-and the sixth (relocating Zephyr) had nothing left to dodge.
+**This is the smallest patch set that boots.** Five changes are needed:
+four in the HSS and one in QEMU. Six more changes that look plausible
+are not needed (see "What is not needed, and why" below): they only work
+around placing the HSS in DDR (`0x80000000`). With the HSS in L2LIM
+(`0x08000000`), where QEMU models real memory for it (not DDR, and not
+the HSS's true silicon address either, see below), reverting each of the
+five HSS ones alone still reaches
+`u54 State Change: [Running] [Running] [Running] [Running]`, and the
+sixth (relocating Zephyr) has nothing left to avoid.
 
 ## Reproduce
 
@@ -71,7 +64,7 @@ very start of the address range every standard RISC-V payload (Zephyr,
 Linux, FreeRTOS, u-Boot) uses by convention for its own kernel/SRAM. That
 choice, not any bug in Zephyr, is what forced a second patch elsewhwere
 (relocating Zephyr's own SRAM to `0x81000000` to dodge the collision) -
-see "What got removed" below. L2LIM has no such convention pointed at
+see "What is not needed" below. L2LIM has no such convention pointed at
 it, so nothing collides.
 
 **Boot-command consequence**: the reset vector for ALL FIVE harts (E51 +
@@ -119,7 +112,7 @@ failed: (uintptr_t)&_hss_end <= libero_l2_end`. Kept disabled.
 (The FIRST assert - `_hss_start == __l2_start` - is vestigial: the
 linker script itself guarantees it via `PROVIDE(__l2_start =
 ORIGIN(l2zerodevice)); . = __l2_start; PROVIDE(_hss_start = .);`, so it
-can never fail. Restoring it changes nothing; see "What got removed".)
+can never fail. Restoring it changes nothing; see "What is not needed".)
 
 ### 3. `services/ddr/ddr_api.c` - publish `EVENT_DDR_TRAINED` directly on the E51
 
@@ -157,7 +150,7 @@ init path already reissues CMD16 the same way after ITS size-8 read
 (`cif_send_cmd(BLK_SIZE, SD_CMD_16, ...)` near line 463), so this hunk
 mirrors an existing, correct pattern the SD path simply never applied.
 
-## What got removed, and why (empirically, not just by argument)
+## What is not needed, and why (tested, not just argued)
 
 Each of these 5 HSS changes was reverted individually on top of the 4
 kept above, rebuilt, and re-booted with the real philosophers/SD-GPT
@@ -199,13 +192,10 @@ in `../zephyr/README.md`):
   above - restoring it cannot fail given how the linker script defines
   those symbols.
 
-None of these were bugs in QEMU, the HSS, or Zephyr. They were
-consequences of one earlier shortcut - moving the HSS to DDR "because
-memory exists there under QEMU" instead of first checking what QEMU
-actually models near the HSS's real silicon address - each patched
-around individually as its own downstream symptom appeared, without
-ever revisiting the root cause. Fixing the root cause (L2LIM instead of
-DDR) made all of them disappear at once.
+None of these is a bug in QEMU, the HSS, or Zephyr. Each is a
+consequence of placing the HSS in DDR "because memory exists there under
+QEMU" instead of where QEMU models memory near the HSS's real silicon
+address. With the HSS in L2LIM none of them is needed.
 
 ## Confirmed across more than one sample (not just philosophers)
 
@@ -286,10 +276,8 @@ silicon.
 
 `../qemu-patch/fim-qemu-sdhci-sdma64.patch` - fixes a real SDMA
 addressing bug in QEMU's own `hw/sd/sdhci.c`, unrelated to where the HSS
-or Zephyr live in memory. See `../qemu-patch/README.md` - this one was
-independently re-confirmed necessary (a second, methodologically
-corrected test after an earlier "doesn't seem needed" result turned out
-to be a build-contamination artifact, not a real finding).
+or Zephyr live in memory. See `../qemu-patch/README.md`. Without it the
+HSS cannot read the SD card, so it is necessary on every QEMU build.
 
 ## Config (hss.config)
 

@@ -9,7 +9,7 @@ description: >-
   fix (hfim-sim-qemu), machine microchip-icicle-kit, whose own E51 and U54
   CPUs run (a firmware boot passes no -cpu).
 
-# hfim-core 1.14 or later: campaigns that include their shared files,
+# hfim 1.14 or later: campaigns that include their shared files,
 # packages installed from their release tags, and everything the board
 # needs from earlier releases (building with `build:` below, booting an
 # injection again when the HSS hangs, memory_per_core and its CPU-to-hart
@@ -18,7 +18,7 @@ description: >-
 core: ">=1.14,<2"
 
 # hfim-sim-qemu 9.2.4 (QEMU 9.2.4): its release carries the SDHCI SDMA fix
-# the HSS's SD boot needs and lists it in its manifest, which hfim-core
+# the HSS's SD boot needs and lists it in its manifest, which hfim
 # checks against board.yaml's emulation.requires_qemu_patches, and the
 # plugin's PC-hit trigger. The v9.2.3 tag has neither. qemu-patch/ has the
 # same fix for building QEMU by hand, also for the XuanTie fork.
@@ -43,7 +43,7 @@ build_inputs:
   - tools/Dockerfile.build
   - tools/make_gpt_image.py
 
-# The compilers, by what they are (hfim-core phase AS, decision 18). With
+# The compilers, by what they are. With
 # ZEPHYR_BASE unset the build runs in the image tools/Dockerfile.build
 # defines, identified by that file's content. With ZEPHYR_BASE set it runs
 # on this machine's own toolchain, identified by the items below: the

@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: MIT
 # Rebuild everything a Zephyr-SMP-on-PolarFire campaign needs: the Zephyr
 # kernel itself (forced to 4 cores; NO SRAM relocation - it boots at its
-# own board-file address, 0x80000000), the FIM-patched HSS (which now
-# runs from L2LIM, 0x08000000, not DDR - see ../hss/PATCH_NOTES.md for
-# why that removed the collision this template used to work around), the
+# own board-file address, 0x80000000), the FIM-patched HSS (which runs
+# from L2LIM, 0x08000000, not DDR, so the two never collide - see
+# ../hss/PATCH_NOTES.md), the
 # HSS boot image (hss-payload-generator, applied to the Zephyr ELF
 # instead of a bare-metal payload), and the final GPT disk image QEMU's
 # sd-card model boots from. Output lands in ./build/.

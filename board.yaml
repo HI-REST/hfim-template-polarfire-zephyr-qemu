@@ -19,7 +19,7 @@ board:
 cpu:
   cores: 5
   # Two clusters, E51 (e-cluster) and U54 (u-cluster): two gdb inferiors.
-  # hfim-core binds the targeted one and resumes both on every continue.
+  # hfim binds the targeted one and resumes both on every continue.
   clusters: 2
   # cluster: the one each hart is in. A campaign's target_core numbers
   # the harts within its target_cluster, so U54_1..4 are target_cluster 1,
@@ -31,7 +31,7 @@ cpu:
     - {hart: 3, core: "U54_3", cluster: 1, role: "application"}
     - {hart: 4, core: "U54_4", cluster: 1, role: "application"}
 
-# How hfim-core runs this board under QEMU (fim/utils/board.py).
+# How hfim runs this board under QEMU (fim/utils/board.py).
 emulation:
   # What this board is to QEMU: the Icicle Kit machine, which brings its
   # own E51 and U54 CPUs (a firmware boot passes no -cpu), and the memory
@@ -59,7 +59,7 @@ emulation:
   # QEMU's SDHCI ignores the v4 64-bit SDMA address the HSS's SD driver
   # programs, so the card cannot be read without this fix (in no QEMU
   # release yet; hfim-sim-qemu carries it, see qemu-patch/README.md).
-  # hfim-core refuses to run on a package build that lacks it.
+  # hfim refuses to run on a package build that lacks it.
   requires_qemu_patches: [sdhci-v4-sdma]
 
 memory_map:

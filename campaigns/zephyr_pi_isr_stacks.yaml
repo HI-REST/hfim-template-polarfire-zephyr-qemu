@@ -23,7 +23,7 @@ target_types:
   - "memory"
 target_variable: "z_interrupt_stacks"
 # One slice per Zephyr CPU. The benchmark publishes which U54 each CPU
-# runs on (fim_cpu_hart), and hfim-core maps the drawn U54 to its slice.
+# runs on (fim_cpu_hart), and hfim maps the drawn U54 to its slice.
 # Each injection draws its U54 and lands in that U54's slice (2048 bytes each,
 # CONFIG_ISR_STACK_SIZE).
 memory_per_core: true

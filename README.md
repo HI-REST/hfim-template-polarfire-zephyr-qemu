@@ -28,30 +28,30 @@ cores and shared kernel objects.
 
 | Piece | How | Why |
 |---|---|---|
-| hfim-core 1.14 or later | `hfim update` (from 1.13 or older: `hfim update v1.14.0`) | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
+| hfim 1.14 or later | `hfim update` (from 1.13 or older: `hfim update v1.14.0`) | builds with this template's own command, boots an injection again when the HSS hangs, and everything the board needs (firmware boot, no exit device, the hit counted in QEMU) |
 | hfim-sim-qemu 9.2.4 | `hfim setup` | QEMU 9.2.4 with the `microchip-icicle-kit` machine and the SDHCI fix the SD boot needs (`qemu-patch/README.md`), and the icount plugin with its PC-hit trigger |
 | Docker | your distribution | the toolchain image the benchmarks are built in |
 
 `hfim.yaml` pins `hfim-sim-qemu@9.2.4`, and every campaign follows it.
 `board.yaml` requires the QEMU fix `sdhci-v4-sdma`
-(`emulation.requires_qemu_patches`), and hfim-core refuses to start on a
+(`emulation.requires_qemu_patches`), and hfim refuses to start on a
 package that does not list it under `qemu_patches`, as 9.2.3 from its
 release tag does not. To run on a QEMU
 built by hand instead, replace `simulator:` with `qemu_path:` (and
-`gdb_path:`); hfim-core cannot check that QEMU for the fix, and without it
+`gdb_path:`); hfim cannot check that QEMU for the fix, and without it
 the HSS never reads the SD card and every run times out.
 
-`board.yaml` declares how hfim-core runs this board (`emulation:` and
+`board.yaml` declares how hfim runs this board (`emulation:` and
 `cpu.clusters`): two gdb clusters and no exit device. The U54s run in
 parallel as on silicon (QEMU's MTTCG, five host threads per QEMU), so keep
 `--workers` near the host's cores divided by 3 (21 on 64 cores).
 
 Now and then a run never reaches the point drawn for it: 1 in 500 on an
 idle 64-core server, up to 11 in 500 when it was busier. The one examined
-with hfim-core's stall record (`infra_diagnostics/` in the campaign
+with hfim's stall record (`infra_diagnostics/` in the campaign
 directory) was the HSS hung in its own start-up, every hart still in
 L2LIM, before it read the SD card. When a run never reaches `fim_init`,
-nothing has been injected, so hfim-core boots the same injection again,
+nothing has been injected, so hfim boots the same injection again,
 up to twice; one that fails three times is reported as an infrastructure
 failure. `emulation.timing: icount` would
 avoid the hang, but it runs the harts one at a time and Zephyr then piles
@@ -61,7 +61,8 @@ parallel), which is not the board's behaviour; see the comment in
 
 ## Install
 
-Install hfim first ([Install](https://github.com/HI-REST/hfim-docs#install)),
+Install hfim first (the [manual](https://hi-rest.github.io/hfim/manual/README.html)
+and the [QEMU backend](https://hi-rest.github.io/hfim/backends/qemu.html) page),
 then:
 
     hfim init polarfire-zephyr-qemu ~/my-polarfire-campaigns
@@ -187,10 +188,10 @@ Zephyr booted on another one. The point where the fault is injected is drawn amo
 four U54s' executions whatever `target_core` is: `target_core` picks the
 hart whose registers take the flip at that moment.
 
-### What they give (2026-10-05, 500 injections each, seed 2026, `--workers 24`)
+### What they give (500 injections each, seed 2026, `--workers 24`)
 
-These ran on QEMU 9.2.3 with the same SD fix, built from hfim-sim-qemu's
-main before it was released as 9.2.4 (QEMU 9.2.4).
+These ran on QEMU 9.2.3 with the same SD fix that hfim-sim-qemu 9.2.4
+carries.
 
 | Campaign | masked | sdc | detected | crash | timeout |
 |---|---|---|---|---|---|
@@ -214,8 +215,8 @@ main before it was released as 9.2.4 (QEMU 9.2.4).
 
 35 of the 6000 injections were infrastructure failures, left out of the
 counts: 2 could not connect gdb, and 33 never reached the drawn point
-(see What you need; hfim-core 1.11.5 boots such a run again when it never
-reached `fim_init`).
+(see What you need; from 1.11.5, hfim boots such a run again when it never
+reaches `fim_init`).
 
 Reading them:
 
@@ -226,8 +227,8 @@ Reading them:
   receiver queue corrupted, unnoticed (sdc).
 - The four U54s give the same distribution: with the injection spread
   over the run, which core takes the flip does not matter for this
-  workload. An earlier version that always injected at `test_thread`'s
-  entry made U54_1 look different, because it was the core stopped there.
+  workload. Injecting always at `test_thread`'s entry would make U54_1
+  look different, because it is the core stopped there.
 
 ## Layout
 
