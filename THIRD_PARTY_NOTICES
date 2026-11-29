@@ -1,0 +1,12 @@
+Third-party notices
+
+HFIM's own files in this repository are under the MIT License (LICENSE).
+The following paths keep the terms of their upstream projects.
+
+qemu-patch/
+  modifications of QEMU
+  Licence: GPL-2.0-or-later, as QEMU.
+
+hss/*.patch
+  modifications of the Microchip Hart Software Services
+  Licence: MIT, as HSS (github.com/polarfire-soc/hart-software-services).
